@@ -57,9 +57,9 @@ object Apps {
 
     private fun findBrowsers(c: Context): Set<String> {
         val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org")).addCategory(Intent.CATEGORY_BROWSABLE)
-        return c.packageManager.queryIntentActivities(i, android.content.pm.PackageManager.MATCH_ALL)
-            .filter { it.filter == null || it.filter.countDataAuthorities() == 0 || it.handleAllWebDataURI }
-            .filter { it.handleAllWebDataURI }
+        return c.packageManager.queryIntentActivities(i, android.content.pm.PackageManager.MATCH_ALL or android.content.pm.PackageManager.GET_RESOLVED_FILTER)
+            // Browser nehmen jede Adresse an, andere Apps nur ihre eigenen
+            .filter { it.filter != null && it.filter.countDataAuthorities() == 0 }
             .map { it.activityInfo.packageName }.toSet()
     }
 
