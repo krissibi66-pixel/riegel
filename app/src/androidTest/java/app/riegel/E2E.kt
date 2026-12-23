@@ -62,6 +62,7 @@ class E2E {
             put("cfg", Apps.suggestOpen(c))
         }
         at("2027-01-12T21:10")
+        if (!BlockerService.running) { sh("settings put secure enabled_accessibility_services null"); SystemClock.sleep(1500) }
         sh("settings put secure enabled_accessibility_services app.riegel/app.riegel.BlockerService")
         sh("settings put secure accessibility_enabled 1")
         until("Dienst startet") { BlockerService.running }

@@ -22,7 +22,7 @@ h=$(date -u +%-H); off=$((1 - h)); [ $off -lt -12 ] && off=$((off + 24))
 adb root; sleep 3; adb wait-for-device
 adb shell settings put global auto_time_zone 0; adb shell cmd alarm set-timezone $tz; adb shell date
 run "#z_vorbereiten"
-on(){ adb shell settings put secure enabled_accessibility_services app.riegel/app.riegel.BlockerService; adb shell settings put secure accessibility_enabled 1; }
+on(){ adb shell settings put secure enabled_accessibility_services null; sleep 2; adb shell settings put secure enabled_accessibility_services app.riegel/app.riegel.BlockerService; adb shell settings put secure accessibility_enabled 1; }
 on; sleep 4
 target=$(adb shell run-as app.riegel cat files/ziel.txt)
 blocked(){ adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell input keyevent HOME; sleep 2; adb shell monkey -p "$target" -c android.intent.category.LAUNCHER 1 >/dev/null; for i in $(seq 20); do adb shell dumpsys activity activities | grep ResumedActivity | grep -q BlockedActivity && return 0; sleep 1; done; adb shell dumpsys activity activities | grep ResumedActivity; return 1; }
