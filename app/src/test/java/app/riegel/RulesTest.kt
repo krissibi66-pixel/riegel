@@ -74,6 +74,15 @@ class RulesTest {
         assertFalse(Rules.isBlocked(Cfg(mapOf("app.neu.spiel" to "open")), "neu.spiel", Cat.GAME))
     }
 
+    @Test fun firstNight() {
+        val s = t("2027-01-13T00:00")
+        // Um 23:25 eingerichtet: es bleibt bei 00:00, nicht 00:25
+        assertEquals(s, Rules.firstNight(s, t("2027-01-13T00:25")))
+        // Um 00:30 eingerichtet: noch eine Stunde
+        assertEquals(t("2027-01-13T01:30"), Rules.firstNight(s, t("2027-01-13T01:30")))
+        assertEquals(s, Rules.firstNight(s, null))
+    }
+
     @Test fun bolt() {
         val s = t("2027-01-13T00:00")
         assertEquals(0.06f, Rules.boltProgress(t("2027-01-12T20:59"), s, false), 0.001f)

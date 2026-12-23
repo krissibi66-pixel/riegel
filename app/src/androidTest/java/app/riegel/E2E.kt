@@ -128,7 +128,34 @@ class E2E {
         at("2027-01-18T20:00"); assertTrue(Engine.useJoker(c, "neue Woche"))
     }
 
+    private fun openTimes() = Store(c).run { put("timesAt", Engine.ms() - 1000); put("timesBoot", -1L) }
+
+    @Test fun e2_huerdeFuerZeiten() {
+        assertFalse(Engine.edit(c, mapOf("latest" to "60")))
+        assertFalse(Engine.edit(c, mapOf("jokers" to "1")))
+        assertTrue("Apps gehen weiterhin", Engine.edit(c, mapOf("app.$target" to "open"))); Engine.discard(c)
+        val a = open(AuthActivity::class.java) { putExtra("mode", "times") } as AuthActivity
+        shot("12_anfrage")
+        ins.runOnMainSync { a.onKey(Key("nfc", "fremd")) }
+        assertNull(Engine.timesAt(c))
+        ins.runOnMainSync { a.onKey(key) }
+        assertNotNull(Engine.timesAt(c)); assertFalse(Engine.edit(c, mapOf("latest" to "60")))
+        SystemClock.sleep(1200)
+        open(MainActivity::class.java) { putExtra("tab", 2) }; shot("13_zeiten_wartet")
+        at("2027-01-13T21:00"); assertFalse(Engine.timesOpen(c))
+        at("2027-01-13T21:15"); assertTrue(Engine.edit(c, mapOf("latest" to "60")))
+        assertTrue(Engine.confirm(c))
+        assertFalse("nach dem Bestätigen wieder zu", Engine.edit(c, mapOf("latest" to "90")))
+        assertEquals("0", Engine.active(c).s("latest"))
+        Engine.requestTimes(c); at("2027-01-15T21:20"); assertFalse("Fenster verpasst", Engine.edit(c, mapOf("latest" to "90")))
+        // Einrichten um 23:25: Sperre bleibt 00:00
+        Store(c).put("cfg", "{}"); Store(c).put("pending", "{}")
+        at("2027-01-18T23:26"); Store(c).put("grace", Engine.epoch(LocalDateTime.parse("2027-01-19T00:25")))
+        assertEquals("2027-01-19T00:00", Engine.state(c).start.toString())
+    }
+
     @Test fun f_entwurfUndNfc() {
+        openTimes()
         assertTrue(Engine.edit(c, mapOf("app.$target" to "open", "latest" to "-30", "jokers" to "3")))
         assertEquals("0", Engine.active(c).s("latest"))
         val a = open(AuthActivity::class.java) { putExtra("mode", "review") } as AuthActivity
@@ -144,7 +171,7 @@ class E2E {
         at("2027-01-13T07:01"); Engine.state(c)
         assertEquals("open", Engine.active(c).s("app.$target")); assertEquals("3", Engine.active(c).s("jokers"))
         // Unbestätigtes verfällt mit der Sperre, danach ist nichts änderbar
-        assertTrue(Engine.edit(c, mapOf("sleep" to "480")))
+        openTimes(); assertTrue(Engine.edit(c, mapOf("sleep" to "480")))
         at("2027-01-13T23:31"); Engine.state(c)
         assertEquals(0, Engine.draft(c).size)
         assertFalse(Engine.edit(c, mapOf("sleep" to "480")))
@@ -198,7 +225,8 @@ class E2E {
         }
         at("2027-01-12T22:25")
         open(MainActivity::class.java); shot("01_start")
-        Engine.edit(c, mapOf("sleep" to "480", "jokers" to "1"))
+        open(MainActivity::class.java) { putExtra("tab", 2) }; shot("14_zeiten_fest")
+        openTimes(); Engine.edit(c, mapOf("sleep" to "480", "jokers" to "1"))
         listOf(1 to "04_statistik", 2 to "05_zeiten", 3 to "06_einstellungen").forEach { (t, n) -> open(MainActivity::class.java) { putExtra("tab", t) }; shot(n) }
         open(MainActivity::class.java); shot("01b_start_entwurf")
         open(AppsActivity::class.java); SystemClock.sleep(2500); shot("07_apps")
@@ -208,7 +236,7 @@ class E2E {
         open(EmergencyActivity::class.java); shot("09_notfall")
         Store(c).put("role", "key"); open(KeyModeActivity::class.java); shot("11_schluessel_handy")
         Store(c).clear()
-        listOf(0 to "20_einrichten", 1 to "21_dienst", 3 to "22_apps").forEach { (st, n) ->
+        listOf(0 to "20_einrichten", 1 to "21_dienst", 3 to "22_apps", 4 to "23_zeiten").forEach { (st, n) ->
             Store(c).put("role", "lock"); Store(c).put("step", st.toLong()); open(SetupActivity::class.java); shot(n)
         }
     }

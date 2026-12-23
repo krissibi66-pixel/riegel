@@ -1,6 +1,5 @@
 package app.riegel
 
-import android.app.TimePickerDialog
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -103,6 +102,7 @@ class MainActivity : NfcScreen() {
         val mode = when {
             st.joker && !st.locked -> "Heute Nacht frei"
             st.manual && !st.auto -> "Von Hand"
+            s.long("grace") > 0 && st.start == Engine.ldt(s.long("grace")) -> "Erster Abend"
             st.byAlarm -> "Abend, nach dem Wecker"
             else -> "Abend"
         }
@@ -280,35 +280,16 @@ class MainActivity : NfcScreen() {
     private fun tabPage(t: String) = col().apply { setPadding(dp(24), dp(40), dp(24), dp(32)); addView(big(t, 44f)) }
 
     private fun times(): View {
-        val t = Engine.target(this)
-        val b = Engine.active(this)
-        val ok = can
+        val st = Engine.state(this)
+        val ok = st.editable
+        val open = st.emergency || (ok && Engine.timesOpen(this))
         val p = tabPage("Zeiten")
         readOnly(p, ok)
-        fun time(name: String, k: String, from: Int = 0, to: Int = 1439) =
-            item(name, Rules.hm(t.i(k)), t.s(k) != b.s(k), ok) { pickTime(name, t.i(k)) { m ->
-                // Abendzeiten vor Mitternacht als negative Minuten
-                val v = if (k == "latest" && m >= 720) m - 1440 else m
-                if (v in from..to) edit(k, "$v") else toast("Möglich ist ${Rules.hm(from)} bis ${Rules.hm(to)}.")
-            } }
-        fun num(name: String, k: String, unit: String, opts: List<Int>, show: (Int) -> String = { "$it $unit".trim() }) =
-            item(name, show(t.i(k)), t.s(k) != b.s(k), ok) { pick(name, opts.map(show), opts.indexOf(t.i(k))) { edit(k, "${opts[it]}") } }
-        p.put(section("Sperre"), 28)
-        p.put(group(
-            num("Vor dem Wecker", "sleep", "", (12..22).map { it * 30 }) { Rules.hours(it) },
-            time("Spätestens zu", "latest", -240, 180),
-            time("Offen ab", "end", 240, 719),
-        ), 10)
-        p.put(section("Welche Wecker zählen"), 28)
-        p.put(group(time("Ab", "alarmFrom", 0, t.i("alarmTo")), time("Bis", "alarmTo", t.i("alarmFrom"), 1439)), 10)
-        p.put(section("Kurz entsperren"), 28)
-        p.put(group(num("Einmal pro Nacht", "unlock", "Minuten", listOf(5, 10, 15, 20, 30, 45))), 10)
-        p.put(section("Joker"), 28)
-        p.put(group(
-            num("Pro Woche", "jokers", "", listOf(0, 1, 2, 3, 4)),
-            time("Einlösbar bis", "jokerUntil", 720, 1439),
-            time("Mit Joker zu um", "jokerLock", 0, 239),
-        ), 10)
+        if (ok && !st.emergency) hurdle(p)
+        TimesForm.add(this, p, open) { m ->
+            if (!Engine.edit(this, m)) toast("Das geht gerade nicht.")
+            render()
+        }
         val s = Store(this)
         p.put(section("Erinnerung"), 28)
         p.put(group(
@@ -320,6 +301,23 @@ class MainActivity : NfcScreen() {
         ), 10)
         pendingNote(p)
         return p
+    }
+
+    private fun stamp(ms: Long): String = Engine.ldt(ms).let { "${DAYS[it.dayOfWeek.value - 1]} ${Rules.hm(Rules.minute(it))}" }
+
+    private fun hurdle(p: LinearLayout) {
+        val at = Engine.timesAt(this)
+        when {
+            at == null -> {
+                p.put(txt("Die Zeiten sind fest. Zum Ändern brauchst du den Schlüssel und 24 Stunden Geduld.", 15f, P.soft), 12)
+                p.put(button("Änderung anfragen", false) { AuthActivity.start(this, AuthActivity.TIMES) }, 16)
+            }
+            !Engine.timesOpen(this) -> {
+                p.put(txt("Angefragt. Änderbar ab ${stamp(at)}.", 15f, P.soft), 12)
+                p.put(link("Anfrage zurückziehen") { Engine.cancelTimes(this); render() }, 4)
+            }
+            else -> p.put(txt("Änderbar bis ${stamp(at + 24 * 3600_000L)}. Danach mit dem Schlüssel bestätigen.", 15f, P.soft), 12)
+        }
     }
 
     private fun readOnly(p: LinearLayout, ok: Boolean) {
@@ -405,14 +403,7 @@ class MainActivity : NfcScreen() {
 
     // --- Dialoge -------------------------------------------------------------------
 
-    private fun pickTime(title: String, min: Int, done: (Int) -> Unit) {
-        val m = Math.floorMod(min, 1440)
-        TimePickerDialog(this, R.style.Time_Riegel, { _, h, mm -> done(h * 60 + mm) }, m / 60, m % 60, true).apply { setTitle(title) }.show()
-    }
-
-    private fun pick(title: String, names: List<String>, sel: Int, done: (Int) -> Unit) {
-        dialog().setTitle(title).setSingleChoiceItems(names.toTypedArray(), sel) { d, i -> d.dismiss(); done(i) }.setNegativeButton("Abbrechen", null).show()
-    }
+    private fun pick(title: String, names: List<String>, sel: Int, done: (Int) -> Unit) = TimesForm.pick(this, title, names, sel, done)
 
     private fun field(hintText: String, v: String) = EditText(this).apply {
         hint = hintText; setText(v); setSingleLine()

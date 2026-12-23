@@ -27,7 +27,7 @@ class SetupActivity : Screen() {
             }, 10)
             show(p); return
         }
-        p.put(txt("Schritt $step von 7", 13f, P.dim))
+        p.put(txt("Schritt $step von 8", 13f, P.dim))
         when (step) {
             1 -> perm(p, "Sperrdienst", "Riegel sieht damit, welche App vorne ist. Inhalte liest es nicht.\n\nIst der Schalter grau? Öffne die App-Infos, tippe oben rechts auf die drei Punkte und dann auf «Eingeschränkte Einstellungen zulassen».",
                 Engine.serviceOn(this), true, "App-Infos öffnen" to { Perm.openApp(this) }) { Perm.openAccessibility(this) }
@@ -47,14 +47,20 @@ class SetupActivity : Screen() {
                 p.put(button("Passt so") { next() }, 32)
                 p.put(button("Liste ändern", false) { startActivity(Intent(this, AppsActivity::class.java)) }, 10)
             }
-            4 -> perm(p, "Notfallschlüssel", "Falls Riegel einmal klemmt. Du siehst ihn nur einmal, halte also den Ort zum Speichern bereit.",
+            4 -> {
+                p.put(big("Zeiten", 56f), 8)
+                p.put(txt("Stell sie jetzt in Ruhe ein. Später brauchst du dafür den Schlüssel und 24 Stunden Geduld.", 17f, P.soft), 12)
+                TimesForm.add(this, p, true) { Engine.edit(this, it); render() }
+                p.put(button("Passt so") { next() }, 32)
+            }
+            5 -> perm(p, "Notfallschlüssel", "Falls Riegel einmal klemmt. Du siehst ihn nur einmal, halte also den Ort zum Speichern bereit.",
                 s.str("secret").isNotEmpty(), true, null) { startActivity(Intent(this, SecretActivity::class.java)) }
-            5 -> perm(p, "Nutzungsdaten", "Für die Statistik: Handyzeit nach 22:00. Alles bleibt auf diesem Handy.", Usage.allowed(this), false, null) { Perm.openUsage(this) }
-            6 -> perm(p, "Erinnerung", "Eine Nachricht vor der Sperre.", Perm.notify(this), false, null) { Perm.askNotify(this) }
-            7 -> perm(p, "Akku", "Damit Android den Riegel nachts nicht schlafen legt.", Perm.battery(this), false, null) { Perm.askBattery(this) }
+            6 -> perm(p, "Nutzungsdaten", "Für die Statistik: Handyzeit nach 22:00. Alles bleibt auf diesem Handy.", Usage.allowed(this), false, null) { Perm.openUsage(this) }
+            7 -> perm(p, "Erinnerung", "Eine Nachricht vor der Sperre.", Perm.notify(this), false, null) { Perm.askNotify(this) }
+            8 -> perm(p, "Akku", "Damit Android den Riegel nachts nicht schlafen legt.", Perm.battery(this), false, null) { Perm.askBattery(this) }
             else -> {
                 s.put("ready", true)
-                // Am ersten Abend nicht sofort zuschnappen
+                // War die Sperrzeit heute schon vorbei, bleibt noch eine Stunde
                 s.put("grace", Engine.ms() + 60 * 60_000L)
                 s.put("lastNight", Rules.nightOf(Engine.now(), Engine.active(this)).minusDays(1).toString())
                 Engine.changed(this)

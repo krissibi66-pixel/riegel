@@ -23,7 +23,7 @@ jobs:
         run: |
           chmod +x gradlew ci/e2e.sh
           ./gradlew testDebugUnitTest assembleRelease
-          ./gradlew assembleDebug -Pvc=4 && cp app/build/outputs/apk/debug/app-debug.apk riegel-v4-test.apk
+          ./gradlew assembleDebug -Pvc=99 && cp app/build/outputs/apk/debug/app-debug.apk riegel-v4-test.apk
           ./gradlew assembleDebug assembleDebugAndroidTest
           mkdir -p out && cp app/build/outputs/apk/release/app-release-unsigned.apk out/
           cp $(ls -d $ANDROID_HOME/build-tools/35* | tail -1)/lib/apksigner.jar out/

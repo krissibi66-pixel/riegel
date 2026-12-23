@@ -30,6 +30,7 @@ class AuthActivity : NfcScreen() {
             ADD -> if (trusted) "Schlüssel koppeln" else "Neuer Schlüssel"
             REMOVE -> "Schlüssel entfernen"
             SECRET -> "Neuer Notfallschlüssel"
+            TIMES -> "Zeiten ändern"
             else -> "Handy als Schlüssel"
         })
         when (mode) {
@@ -52,6 +53,7 @@ class AuthActivity : NfcScreen() {
                 else "Halte zuerst einen Schlüssel an, der schon gekoppelt ist.", 16f, P.soft), 16)
             REMOVE -> p.put(txt("${intent.getStringExtra("name")} wird entfernt. Bestätige mit einem Schlüssel.", 16f, P.soft), 16)
             SECRET -> p.put(txt("Der alte Notfallschlüssel gilt danach nicht mehr.", 16f, P.soft), 16)
+            TIMES -> p.put(txt("Bestätige die Anfrage mit dem Schlüssel. Nach 24 Stunden sind die Zeiten einen Tag lang änderbar.", 16f, P.soft), 16)
             ROLE -> p.put(txt("Dieses Handy sperrt danach keine Apps mehr. Es dient nur noch als Schlüssel.", 16f, P.soft), 16)
         }
         p.gap()
@@ -79,6 +81,7 @@ class AuthActivity : NfcScreen() {
         Engine.buzz(this)
         when (mode) {
             REVIEW -> { Engine.confirm(this); done() }
+            TIMES -> { Engine.requestTimes(this); done() }
             ADD -> { trusted = true; render() }
             REMOVE -> {
                 if (s.keys().size > 1) s.removeKey(Key(intent.getStringExtra("type")!!, intent.getStringExtra("value")!!))
@@ -92,7 +95,7 @@ class AuthActivity : NfcScreen() {
     private fun done() = bolt.slideTo(1f) { finish() }
 
     companion object {
-        const val REVIEW = "review"; const val ADD = "add"; const val REMOVE = "remove"; const val SECRET = "secret"; const val ROLE = "role"
+        const val REVIEW = "review"; const val ADD = "add"; const val REMOVE = "remove"; const val SECRET = "secret"; const val ROLE = "role"; const val TIMES = "times"
         fun start(c: Context, mode: String, k: Key? = null) = c.startActivity(Intent(c, AuthActivity::class.java)
             .putExtra("mode", mode).putExtra("type", k?.type).putExtra("value", k?.value).putExtra("name", k?.name))
     }

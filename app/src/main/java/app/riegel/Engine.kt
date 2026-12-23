@@ -50,6 +50,7 @@ object Engine {
             val st = state(c)
             if (!st.editable) return false
             if (!st.emergency) {
+                if (change.keys.any { it in Rules.TIME_KEYS } && !timesOpen(c)) return false
                 val b = base(c)
                 val d = draft(c).toMutableMap()
                 change.forEach { (k, v) -> if (b.s(k) == v) d.remove(k) else d[k] = v }
@@ -74,6 +75,7 @@ object Engine {
         val a = active(c)
         val now = a.m.toMutableMap()
         val later = pending(c).toMutableMap()
+        if (draft(c).keys.any { it in Rules.TIME_KEYS }) s.put("timesAt", 0L)
         draft(c).forEach { (k, v) ->
             later.remove(k)
             if (Rules.loosens(a, k, v) { Apps.autoCat(c, it) }) later[k] = v else now[k] = v
@@ -85,6 +87,39 @@ object Engine {
         state(c)
         Sched.next(c)
         return true
+    }
+
+    // --- Hürde für die Zeiten: anfragen, 24 Stunden warten, 24 Stunden offen -----
+
+    private const val DAY = 24 * 3600_000L
+
+    private fun boot(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong()
+    private fun elapsed() = android.os.SystemClock.elapsedRealtime() + offsetMs
+
+    fun requestTimes(c: Context) {
+        val s = Store(c)
+        s.put("timesAt", ms() + DAY)
+        s.put("timesElapsed", elapsed() + DAY)
+        s.put("timesBoot", boot(c))
+    }
+
+    fun cancelTimes(c: Context) = Store(c).put("timesAt", 0L)
+
+    /** Ab wann die Zeiten änderbar sind. null = keine Anfrage. */
+    fun timesAt(c: Context): Long? {
+        val s = Store(c)
+        val at = s.long("timesAt")
+        if (at == 0L) return null
+        if (ms() >= at + DAY) { s.put("timesAt", 0L); return null }
+        return at
+    }
+
+    fun timesOpen(c: Context): Boolean {
+        val at = timesAt(c) ?: return false
+        val s = Store(c)
+        // Die Uhr vorstellen verkürzt die Wartezeit nicht
+        if (s.long("timesBoot") == boot(c) && elapsed() < s.long("timesElapsed")) return false
+        return ms() >= at
     }
 
     // --- Zustand -------------------------------------------------------------
@@ -131,7 +166,7 @@ object Engine {
         val al = alarm(c, night, cfg)
         var start = Rules.startOf(night, al, joker, cfg)
         val grace = s.long("grace")
-        if (grace > 0 && epoch(start) < grace && Rules.nightOf(ldt(grace), cfg) == night) start = ldt(grace)
+        if (grace > 0 && Rules.nightOf(ldt(grace), cfg) == night) start = Rules.firstNight(start, ldt(grace))
         val end = Rules.endOf(night, cfg)
         val travel = s.bool("travel")
 

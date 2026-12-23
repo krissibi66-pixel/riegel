@@ -36,6 +36,16 @@ class Cfg(val m: Map<String, String> = emptyMap()) {
 }
 
 object Rules {
+    /** Diese Werte sind nach dem Einrichten fest und brauchen eine Anfrage mit Wartezeit. */
+    val TIME_KEYS = setOf("latest", "sleep", "end", "alarmFrom", "alarmTo", "unlock", "jokers", "jokerUntil", "jokerLock")
+
+    /**
+     * Schonfrist am ersten Abend: nur wenn die Sperrzeit beim Einrichten schon vorbei war.
+     * Wer um 23:25 einrichtet, wird trotzdem um 00:00 gesperrt.
+     */
+    fun firstNight(start: LocalDateTime, grace: LocalDateTime?): LocalDateTime =
+        if (grace != null && start.isBefore(grace.minusHours(1))) grace else start
+
     /** Zu welcher Nacht gehört dieser Moment? Vor dem Morgen zählt der Vortag. */
     fun nightOf(now: LocalDateTime, c: Cfg): LocalDate =
         if (minute(now) < c.i("end")) now.toLocalDate().minusDays(1) else now.toLocalDate()
