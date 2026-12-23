@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Testet auf dem virtuellen Handy: Regeln, Sperren, Neustart, Update.
+set -u
+mkdir -p out; fail=0
+R="adb shell am instrument -w"
+run(){ $R -e class "app.riegel.E2E$1" app.riegel.test/androidx.test.runner.AndroidJUnitRunner | tee -a out/e2e.txt; }
+grant(){ for p in POST_NOTIFICATIONS ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION; do adb shell pm grant app.riegel android.permission.$p; done; adb shell appops set app.riegel GET_USAGE_STATS allow; }
+adb shell settings put global window_animation_scale 1
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+grant
+adb logcat -c
+for t in a_nachtUndStreak b_wecker c_schluesselInDerNacht d_vonHand e_joker f_entwurfUndNfc g_notfall h_sperrtWirklich i_bilder; do run "#$t"; done
+adb logcat -d -b crash > out/crash.txt
+adb pull /sdcard/Android/data/app.riegel/files out/bilder
+grep -c "^OK" out/e2e.txt | sed 's/$/ von 9 Testgruppen bestanden/' | tee -a out/ergebnis.txt
+[ "$(grep -c '^OK' out/e2e.txt)" = 9 ] || fail=1
+
+# Zeitzone so wählen, dass es jetzt 01-02 Uhr nachts ist: echte automatische Sperre
+h=$(date -u +%-H); off=$((1 - h)); [ $off -lt -12 ] && off=$((off + 24))
+[ $off -ge 0 ] && tz="Etc/GMT-$off" || tz="Etc/GMT+$((-off))"
+adb root; sleep 3; adb wait-for-device
+adb shell settings put global auto_time_zone 0; adb shell cmd alarm set-timezone $tz; adb shell date
+run "#z_vorbereiten"
+on(){ adb shell settings put secure enabled_accessibility_services app.riegel/app.riegel.BlockerService; adb shell settings put secure accessibility_enabled 1; }
+on; sleep 4
+target=$(adb shell run-as app.riegel cat files/ziel.txt)
+blocked(){ adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell input keyevent HOME; sleep 2; adb shell monkey -p "$target" -c android.intent.category.LAUNCHER 1 >/dev/null; for i in $(seq 20); do adb shell dumpsys activity activities | grep ResumedActivity | grep -q BlockedActivity && return 0; sleep 1; done; adb shell dumpsys activity activities | grep ResumedActivity; return 1; }
+check(){ if "${@:2}"; then echo "OK   $1" | tee -a out/ergebnis.txt; else echo "FEHLER $1" | tee -a out/ergebnis.txt; fail=1; fi; }
+check "Automatische Sperre mit echter Uhr" blocked
+adb reboot; sleep 10; adb wait-for-device
+for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 25
+adb shell date
+check "Sperre nach Neustart" blocked
+before=$(adb shell run-as app.riegel cat shared_prefs/riegel3.xml | md5sum)
+adb install -r riegel-v4-test.apk
+after=$(adb shell run-as app.riegel cat shared_prefs/riegel3.xml | md5sum)
+[ "$before" = "$after" ]; check "Einstellungen bleiben beim Update erhalten" test $? = 0
+sleep 5; check "Sperre nach dem Update" blocked
+adb install -r riegel-v2.apk > out/v2.txt 2>&1; cat out/v2.txt
+cat out/ergebnis.txt
+exit $fail

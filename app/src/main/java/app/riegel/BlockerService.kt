@@ -1,0 +1,94 @@
+package app.riegel
+
+import android.accessibilityservice.AccessibilityService
+import android.app.AlarmManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.view.accessibility.AccessibilityEvent
+
+/** Merkt sich, welche App vorne ist, und schliesst sie, sobald sie gesperrt ist. */
+class BlockerService : AccessibilityService() {
+    private val h = Handler(Looper.getMainLooper())
+    private var pkg = ""
+    private var cls = ""
+    private var lastShown = 0L
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) check()
+            h.postDelayed(this, 10_000)
+        }
+    }
+
+    private val rx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_PACKAGE_ADDED || i.action == Intent.ACTION_PACKAGE_REMOVED) { Apps.clearCache(); return }
+            Engine.changed(c)
+        }
+    }
+
+    override fun onServiceConnected() {
+        self = this
+        val f = IntentFilter(Intent.ACTION_SCREEN_ON).apply {
+            addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        val g = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addAction(Intent.ACTION_PACKAGE_REMOVED); addDataScheme("package") }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(rx, f, RECEIVER_NOT_EXPORTED); registerReceiver(rx, g, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(rx, f); registerReceiver(rx, g)
+        }
+        h.post(tick)
+        Sched.next(this)
+    }
+
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (e?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val p = e.packageName?.toString() ?: return
+        // Benachrichtigungsleiste und Tastatur liegen nur darüber
+        if (p == "com.android.systemui" || p == "android" || isKeyboard(p)) return
+        pkg = p
+        cls = e.className?.toString() ?: ""
+        check()
+    }
+
+    private fun isKeyboard(p: String): Boolean = android.provider.Settings.Secure
+        .getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$p/") == true
+
+    private fun check() {
+        if (pkg.isEmpty() || pkg == packageName) { Engine.state(this); return }
+        val st = Engine.state(this)
+        if (!Apps.blocksNow(this, pkg, cls, st)) return
+        val t = android.os.SystemClock.elapsedRealtime()
+        if (t - lastShown < 600) { h.postDelayed({ check() }, 650); return }
+        lastShown = t
+        val hit = pkg
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        startActivity(Intent(this, BlockedActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(BlockedActivity.PKG, hit))
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        self = null
+        h.removeCallbacksAndMessages(null)
+        try { unregisterReceiver(rx) } catch (e: Exception) { }
+        return super.onUnbind(intent)
+    }
+
+    companion object {
+        @Volatile private var self: BlockerService? = null
+        fun poke() { self?.let { s -> s.h.post { s.check() } } }
+        val running get() = self != null
+    }
+}

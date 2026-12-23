@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Riegel</string>
+    <string name="accessibility_desc">Riegel erkennt, welche App vorne ist, und schliesst gesperrte Apps. Riegel liest keine Inhalte und sendet keine Daten.</string>
+    <string name="hce_desc">Riegel-Schlüssel</string>
+</resources>

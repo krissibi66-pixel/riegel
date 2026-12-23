@@ -1,0 +1,220 @@
+package app.riegel
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.app.UiAutomation
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.FixMethodOrder
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+import java.io.File
+import java.time.LocalDateTime
+
+/** Läuft auf dem virtuellen Handy. NFC gibt es dort nicht, darum wird der gelesene Schlüssel direkt übergeben. */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class E2E {
+    private val ins = InstrumentationRegistry.getInstrumentation()
+    private val c: Context = ins.targetContext
+    private val ui: UiAutomation = ins.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+    private val key = Key("phone", "probe-schluessel")
+    private lateinit var target: String
+
+    private fun sh(cmd: String): String = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(cmd)).use { it.readBytes().decodeToString() }
+    private fun at(t: String) { Engine.offsetMs = Engine.epoch(LocalDateTime.parse(t)) - System.currentTimeMillis() }
+    private fun top() = sh("dumpsys activity activities").lines().firstOrNull { "ResumedActivity" in it } ?: ""
+    private fun until(what: String, ms: Long = 15000, ok: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + ms
+        while (SystemClock.elapsedRealtime() < end) { if (ok()) return; SystemClock.sleep(300) }
+        shot("fehler"); fail("$what. Vorne: ${top()}")
+    }
+    private fun shot(n: String) {
+        SystemClock.sleep(900)
+        val b = ui.takeScreenshot() ?: return
+        File(c.getExternalFilesDir(null), "$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    private fun open(cls: Class<*>, f: Intent.() -> Unit = {}) =
+        ins.startActivitySync(Intent(c, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).apply(f))
+    private fun launch(p: String) = sh("monkey -p $p -c android.intent.category.LAUNCHER 1")
+    private fun home() = sh("input keyevent HOME")
+
+    @Before fun fresh() {
+        val pm = c.packageManager
+        target = listOf("com.google.android.youtube", "com.android.chrome", "com.google.android.apps.photos", "com.android.camera2")
+            .first { pm.getLaunchIntentForPackage(it) != null }
+        home()
+        Engine.offsetMs = 0
+        cancelAlarm()
+        Store(c).apply {
+            clear(); put("role", "lock"); addKey(key); put("ready", true)
+            put("secret", "ab".repeat(32))
+            put("lastNight", "2027-01-11")
+            put("cfg", Apps.suggestOpen(c))
+        }
+        at("2027-01-12T21:10")
+        sh("settings put secure enabled_accessibility_services app.riegel/app.riegel.BlockerService")
+        sh("settings put secure accessibility_enabled 1")
+        until("Dienst startet") { BlockerService.running }
+    }
+
+    private fun alarmIntent() = PendingIntent.getBroadcast(c, 9, Intent("app.riegel.PROBE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun am() = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    private fun cancelAlarm() = am().cancel(alarmIntent())
+    private fun setAlarm(t: String) { am().setAlarmClock(AlarmManager.AlarmClockInfo(Engine.epoch(LocalDateTime.parse(t)), null), alarmIntent()); SystemClock.sleep(500) }
+
+    @Test fun a_nachtUndStreak() {
+        assertFalse(Engine.state(c).locked)
+        at("2027-01-12T23:59:30"); assertFalse(Engine.state(c).locked)
+        at("2027-01-13T00:00:01"); assertTrue(Engine.state(c).locked)
+        at("2027-01-13T06:59:30"); assertTrue(Engine.state(c).locked)
+        at("2027-01-13T07:00:01"); assertFalse(Engine.state(c).locked)
+        assertEquals(1L, Store(c).long("streak"))
+        at("2027-01-16T12:00"); Engine.state(c)
+        assertEquals(4L, Store(c).long("streak")); assertEquals(4L, Store(c).long("best"))
+        // Dienst aus während der Sperre bricht die Serie, der Rekord bleibt
+        Store(c).night("2027-01-16") { put("breach", true) }
+        at("2027-01-17T12:00"); Engine.state(c)
+        assertEquals(0L, Store(c).long("streak")); assertEquals(4L, Store(c).long("best"))
+    }
+
+    @Test fun b_wecker() {
+        setAlarm("2027-01-13T06:00")
+        assertEquals("2027-01-12T21:30", Engine.state(c).start.toString())
+        at("2027-01-12T21:31"); assertTrue(Engine.state(c).locked)
+        // Wecker löschen öffnet nichts
+        cancelAlarm(); SystemClock.sleep(500)
+        assertTrue(Engine.state(c).locked)
+        // Ein Timer am Abend verdeckt den Wecker vom Morgen nicht
+        Store(c).put("nights", "{}")
+        at("2027-01-12T20:00"); setAlarm("2027-01-13T06:30"); Engine.state(c); setAlarm("2027-01-12T20:30")
+        assertEquals("2027-01-12T22:00", Engine.state(c).start.toString())
+    }
+
+    @Test fun c_schluesselInDerNacht() {
+        at("2027-01-13T00:30")
+        assertEquals(Tap.UNKNOWN, Engine.tap(c, Key("nfc", "fremd")))
+        assertEquals(Tap.TEMP, Engine.tap(c, key))
+        assertFalse(Engine.state(c).locked); assertFalse(Engine.state(c).editable)
+        at("2027-01-13T00:49:30"); assertFalse(Engine.state(c).locked)
+        at("2027-01-13T00:50:30"); assertTrue(Engine.state(c).locked)
+        assertEquals(Tap.USED, Engine.tap(c, key))
+        at("2027-01-14T00:30"); assertEquals(Tap.TEMP, Engine.tap(c, key))
+    }
+
+    @Test fun d_vonHand() {
+        assertEquals(Tap.LOCKED, Engine.tap(c, key)); assertTrue(Engine.state(c).locked)
+        assertEquals(Tap.UNLOCKED, Engine.tap(c, key)); assertFalse(Engine.state(c).locked)
+    }
+
+    @Test fun e_joker() {
+        assertFalse(Engine.useJoker(c, "  "))
+        assertTrue(Engine.useJoker(c, "Kino"))
+        assertFalse(Engine.useJoker(c, "nochmal"))
+        at("2027-01-13T01:29"); assertFalse(Engine.state(c).locked)
+        at("2027-01-13T01:31"); assertTrue(Engine.state(c).locked)
+        at("2027-01-13T20:00"); assertTrue(Engine.useJoker(c, "Fest"))
+        at("2027-01-14T20:00"); assertFalse(Engine.useJoker(c, "drei"))
+        at("2027-01-18T20:00"); assertTrue(Engine.useJoker(c, "neue Woche"))
+    }
+
+    @Test fun f_entwurfUndNfc() {
+        assertTrue(Engine.edit(c, mapOf("app.$target" to "open", "latest" to "-30", "jokers" to "3")))
+        assertEquals("0", Engine.active(c).s("latest"))
+        val a = open(AuthActivity::class.java) { putExtra("mode", "review") } as AuthActivity
+        shot("08_bestaetigen")
+        ins.runOnMainSync { a.onKey(Key("nfc", "fremd")) }
+        assertEquals(3, Engine.draft(c).size)
+        ins.runOnMainSync { a.onKey(key) }
+        assertEquals(0, Engine.draft(c).size)
+        assertEquals("-30", Engine.active(c).s("latest"))
+        assertEquals("", Engine.active(c).s("app.$target").replace("block", ""))
+        assertEquals(setOf("app.$target", "jokers"), Engine.pending(c).keys)
+        at("2027-01-13T06:00"); Engine.state(c); assertEquals(2, Engine.pending(c).size)
+        at("2027-01-13T07:01"); Engine.state(c)
+        assertEquals("open", Engine.active(c).s("app.$target")); assertEquals("3", Engine.active(c).s("jokers"))
+        // Unbestätigtes verfällt mit der Sperre, danach ist nichts änderbar
+        assertTrue(Engine.edit(c, mapOf("sleep" to "480")))
+        at("2027-01-13T23:31"); Engine.state(c)
+        assertEquals(0, Engine.draft(c).size)
+        assertFalse(Engine.edit(c, mapOf("sleep" to "480")))
+        assertFalse(Engine.confirm(c))
+    }
+
+    @Test fun g_notfall() {
+        at("2027-01-13T00:30"); assertTrue(Engine.state(c).locked)
+        val r = Engine.request(c)
+        assertNotNull(Engine.tryCode(c, r, "00000000".let { if (EmergencyCode.code("ab".repeat(32), r) == it) "1" else it }))
+        val ok = EmergencyCode.code("ab".repeat(32), r)
+        at("2027-01-13T01:01"); assertNotNull("abgelaufen", Engine.tryCode(c, r, ok))
+        val r2 = Engine.request(c); assertNotEquals(r, r2)
+        val ok2 = EmergencyCode.code("ab".repeat(32), r2)
+        assertNull(Engine.tryCode(c, r2, ok2))
+        assertTrue("Apps bleiben zu", Engine.state(c).locked)
+        assertTrue(Engine.edit(c, mapOf("app.$target" to "open")))
+        assertEquals("open", Engine.active(c).s("app.$target"))
+        assertNotNull("nur einmal", Engine.tryCode(c, r2, ok2))
+        at("2027-01-13T01:17"); assertFalse(Engine.edit(c, mapOf("jokers" to "4")))
+    }
+
+    @Test fun h_sperrtWirklich() {
+        // App ist offen, wenn die Sperre beginnt
+        launch(target); until("App offen") { target in top() }
+        at("2027-01-13T00:00:05")
+        until("Sperrbildschirm erscheint von selbst") { "BlockedActivity" in top() }
+        shot("03_sperrbildschirm")
+        home(); SystemClock.sleep(800)
+        launch(target); until("Sperrbildschirm beim Öffnen") { "BlockedActivity" in top() }
+        home(); SystemClock.sleep(800)
+        sh("am start -a android.settings.SETTINGS"); until("Einstellungen gesperrt") { "BlockedActivity" in top() }
+        home(); SystemClock.sleep(800)
+        sh("am start -a android.intent.action.DELETE -d package:app.riegel"); until("Deinstallieren gesperrt") { "BlockedActivity" in top() }
+        home(); SystemClock.sleep(800)
+        sh("am start -a android.intent.action.DIAL"); SystemClock.sleep(4000)
+        assertFalse("Telefon bleibt offen: ${top()}", "BlockedActivity" in top())
+        home(); SystemClock.sleep(800)
+        Engine.tap(c, key)
+        launch(target); SystemClock.sleep(4000)
+        assertTrue("20 Minuten offen: ${top()}", target in top())
+    }
+
+    @Test fun i_bilder() {
+        Store(c).put("streak", 12L); Store(c).put("best", 19L)
+        Store(c).put("cfg", Apps.suggestOpen(c) + mapOf("note" to target))
+        listOf(95, 62, 0, 41, 18, 130).forEachIndexed { i, m ->
+            Store(c).night("2027-01-${11 + i}") { put("use", JSONObject(mapOf(target to m * 40_000L, "com.android.chrome" to m * 15_000L, "com.google.android.gm" to m * 5_000L))) }
+        }
+        at("2027-01-12T22:25")
+        open(MainActivity::class.java); shot("01_start")
+        Engine.edit(c, mapOf("sleep" to "480", "jokers" to "1"))
+        listOf(1 to "04_statistik", 2 to "05_zeiten", 3 to "06_einstellungen").forEach { (t, n) -> open(MainActivity::class.java) { putExtra("tab", t) }; shot(n) }
+        open(MainActivity::class.java); shot("01b_start_entwurf")
+        open(AppsActivity::class.java); SystemClock.sleep(2500); shot("07_apps")
+        open(RemoveActivity::class.java); shot("10_letzter_ausweg")
+        at("2027-01-13T00:30")
+        open(MainActivity::class.java); shot("02_start_zu")
+        open(EmergencyActivity::class.java); shot("09_notfall")
+        Store(c).put("role", "key"); open(KeyModeActivity::class.java); shot("11_schluessel_handy")
+        Store(c).clear()
+        listOf(0 to "20_einrichten", 1 to "21_dienst", 3 to "22_apps").forEach { (st, n) ->
+            Store(c).put("role", "lock"); Store(c).put("step", st.toLong()); open(SetupActivity::class.java); shot(n)
+        }
+    }
+
+    /** Vorbereitung für Neustart- und Updatetest: echte Uhr, echte Nacht. */
+    @Test fun z_vorbereiten() {
+        Store(c).put("nights", "{}"); Store(c).put("lastNight", "")
+        Engine.offsetMs = 0
+        assertTrue("Ortszeit ist nachts: ${Engine.now()}", Engine.state(c).auto)
+        File(c.filesDir, "ziel.txt").writeText(target)
+    }
+}

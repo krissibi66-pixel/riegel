@@ -1,0 +1,10 @@
+<resources>
+    <color name="ic_bg">#121211</color>
+    <color name="bg">#121211</color>
+    <color name="nav">#0C0C0B</color>
+    <color name="card">#1C1C1A</color>
+    <color name="text">#EDEAE3</color>
+    <color name="soft">#A9A59C</color>
+    <color name="brass">#B8925A</color>
+    <color name="on_brass">#14120D</color>
+</resources>

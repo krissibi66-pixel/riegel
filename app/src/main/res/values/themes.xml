@@ -1,0 +1,28 @@
+<resources>
+    <style name="Base.Riegel" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/brass</item>
+        <item name="colorOnPrimary">@color/on_brass</item>
+        <item name="colorSecondary">@color/brass</item>
+        <item name="colorSurface">@color/card</item>
+        <item name="colorAccent">@color/brass</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/nav</item>
+        <item name="android:fontFamily">@font/plex_regular</item>
+    </style>
+    <style name="Theme.Riegel" parent="Base.Riegel" />
+    <style name="Dialog.Riegel" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurfaceContainerHigh">@color/card</item>
+        <item name="colorSurface">@color/card</item>
+        <item name="colorOnSurface">@color/text</item>
+        <item name="colorOnSurfaceVariant">@color/soft</item>
+        <item name="colorPrimary">@color/brass</item>
+    </style>
+    <style name="Time.Riegel" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:colorAccent">@color/brass</item>
+        <item name="colorAccent">@color/brass</item>
+        <item name="android:colorBackground">@color/card</item>
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+    </style>
+</resources>
