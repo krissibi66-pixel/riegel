@@ -80,8 +80,8 @@ class BoltView(c: Context, private val small: Boolean = false) : View(c) {
         // Bügel des Anschlags liegt über der Stange
         fill.shader = null
         fill.color = 0xFF302E2A.toInt()
-        r.set(w - catchW, mid - 27 * u, w - catchW * 0.55f, mid + 27 * u)
-        g.drawRoundRect(r, rad / 2, rad / 2, fill)
+        r.set(w - catchW, mid - 27 * u, w, mid + 27 * u)
+        g.drawRoundRect(r, rad, rad, fill)
         edge.color = 0xFF45423C.toInt()
         r.set(w - catchW, mid - 27 * u, w, mid + 27 * u)
         g.drawRoundRect(r, rad, rad, edge)

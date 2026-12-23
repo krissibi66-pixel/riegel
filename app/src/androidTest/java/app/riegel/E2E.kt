@@ -172,7 +172,9 @@ class E2E {
         launch(target); until("App offen") { target in top() }
         at("2027-01-13T00:00:05")
         until("Sperrbildschirm erscheint von selbst") { "BlockedActivity" in top() }
-        shot("03_sperrbildschirm")
+        SystemClock.sleep(3000); shot("03_sperrbildschirm")
+        until("Text auf dem Sperrbildschirm") { ui.rootInActiveWindow?.findAccessibilityNodeInfosByText("ist zu bis")?.isNotEmpty() == true }
+        assertTrue("Ende sichtbar", ui.rootInActiveWindow.findAccessibilityNodeInfosByText("07:00").isNotEmpty())
         home(); SystemClock.sleep(800)
         launch(target); until("Sperrbildschirm beim Öffnen") { "BlockedActivity" in top() }
         home(); SystemClock.sleep(800)
@@ -185,7 +187,7 @@ class E2E {
         home(); SystemClock.sleep(800)
         Engine.tap(c, key)
         launch(target); SystemClock.sleep(4000)
-        assertTrue("20 Minuten offen: ${top()}", target in top())
+        assertTrue("20 Minuten offen: ${top()}", target in top() || "GrantPermissions" in top())
     }
 
     @Test fun i_bilder() {

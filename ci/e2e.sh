@@ -26,7 +26,7 @@ on(){ adb shell settings put secure enabled_accessibility_services null; sleep 2
 on; sleep 4
 target=$(adb shell run-as app.riegel cat files/ziel.txt)
 n=0
-blocked(){ n=$((n+1)); adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell input keyevent HOME; sleep 2; adb shell monkey -p "$target" -c android.intent.category.LAUNCHER 1 >/dev/null; for i in $(seq 20); do adb shell dumpsys activity activities | grep ResumedActivity | grep -q BlockedActivity && { adb exec-out screencap -p > out/echt$n.png; return 0; }; sleep 1; done; adb shell dumpsys activity activities | grep ResumedActivity; adb exec-out screencap -p > out/echt$n.png; adb shell settings get secure enabled_accessibility_services; adb shell dumpsys accessibility | grep -i riegel | head -5; return 1; }
+blocked(){ n=$((n+1)); adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell input keyevent HOME; sleep 2; adb shell monkey -p "$target" -c android.intent.category.LAUNCHER 1 >/dev/null; for i in $(seq 20); do adb shell dumpsys activity activities | grep ResumedActivity | grep -q BlockedActivity && { sleep 5; adb exec-out screencap -p > out/echt$n.png; return 0; }; sleep 1; done; adb shell dumpsys activity activities | grep ResumedActivity; adb exec-out screencap -p > out/echt$n.png; adb shell settings get secure enabled_accessibility_services; adb shell dumpsys accessibility | grep -i riegel | head -5; return 1; }
 check(){ if "${@:2}"; then echo "OK   $1" | tee -a out/ergebnis.txt; else echo "FEHLER $1" | tee -a out/ergebnis.txt; fail=1; fi; }
 check "Automatische Sperre mit echter Uhr" blocked
 adb reboot; sleep 10; adb wait-for-device

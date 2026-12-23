@@ -59,6 +59,7 @@ fun Context.col(pad: Int = 0): LinearLayout = LinearLayout(this).apply {
 }
 fun Context.row(): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
+    isBaselineAligned = false
     gravity = Gravity.CENTER_VERTICAL
 }
 
