@@ -2,7 +2,11 @@ name: Riegel bauen und testen
 
 on:
   push:
+    branches-ignore: [ergebnis]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -23,7 +27,6 @@ jobs:
           ./gradlew assembleDebug assembleDebugAndroidTest
           mkdir -p out && cp app/build/outputs/apk/release/app-release-unsigned.apk out/
           cp $(ls -d $ANDROID_HOME/build-tools/35* | tail -1)/lib/apksigner.jar out/
-          curl -sL -o riegel-v2.apk https://github.com/${{ github.repository }}/releases/download/v3/Riegel.apk
       - name: Virtuelles Handy erlauben
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -37,10 +40,9 @@ jobs:
           profile: pixel_6
           disable-animations: false
           script: ./ci/e2e.sh
-      - uses: actions/upload-artifact@v4
+      - name: Ergebnis ablegen
         if: always()
-        with:
-          name: ergebnis
-          path: |
-            out/
-            app/build/reports/tests/
+        run: |
+          mkdir -p out && cd out && git init -q -b ergebnis && git add -A
+          git -c user.name=ci -c user.email=ci@example.org commit -qm Ergebnis
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ergebnis

@@ -68,14 +68,29 @@ class BlockerService : AccessibilityService() {
         val st = Engine.state(this)
         if (!Apps.blocksNow(this, pkg, cls, st)) return
         val t = android.os.SystemClock.elapsedRealtime()
-        if (t - lastShown < 600) { h.postDelayed({ check() }, 650); return }
+        if (t - lastShown < 1000) return
         lastShown = t
-        val hit = pkg
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        startActivity(Intent(this, BlockedActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(BlockedActivity.PKG, hit))
+        // Der Sperrbildschirm legt sich über die App. Klappt das nicht, geht es zum Startbildschirm.
+        cover(pkg)
+        h.removeCallbacks(verify)
+        tries = 0
+        h.postDelayed(verify, 1300)
     }
+
+    private var tries = 0
+    private val verify = object : Runnable {
+        override fun run() {
+            if (pkg == packageName || !Apps.blocksNow(this@BlockerService, pkg, cls, Engine.state(this@BlockerService))) return
+            if (tries++ == 1) performGlobalAction(GLOBAL_ACTION_HOME)
+            val hit = pkg
+            h.postDelayed({ cover(hit) }, 400)
+            if (tries < 4) h.postDelayed(this, 1700)
+        }
+    }
+
+    private fun cover(hit: String) = startActivity(Intent(this, BlockedActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        .putExtra(BlockedActivity.PKG, hit))
 
     override fun onInterrupt() {}
 
