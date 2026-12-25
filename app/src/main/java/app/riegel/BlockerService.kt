@@ -55,6 +55,12 @@ class BlockerService : AccessibilityService() {
         val p = e.packageName?.toString() ?: return
         // Benachrichtigungsleiste und Tastatur liegen nur darüber
         if (p == "com.android.systemui" || p == "android" || isKeyboard(p)) return
+        // Das Telefon geht vor: ein Sperrbildschirm, der zu spät kommt, verschwindet sofort wieder
+        if (Apps.isPhone(this, p)) {
+            phoneAt = e.eventTime
+            h.removeCallbacks(verify)
+            BlockedActivity.yieldToPhone()
+        } else if (p != packageName) hitAt = e.eventTime
         pkg = p
         cls = e.className?.toString() ?: ""
         check()
@@ -105,6 +111,10 @@ class BlockerService : AccessibilityService() {
     }
 
     companion object {
+        @Volatile private var phoneAt = 0L
+        @Volatile private var hitAt = 0L
+        /** Kam das Telefon nach der gesperrten App nach vorne? */
+        val phoneFirst get() = phoneAt >= hitAt && android.os.SystemClock.uptimeMillis() - phoneAt < 5000
         @Volatile private var self: BlockerService? = null
         /** Der Sperrbildschirm ist da: keine weiteren Versuche. */
         fun covered() { self?.let { s -> s.pkg = s.packageName; s.h.removeCallbacks(s.verify) } }

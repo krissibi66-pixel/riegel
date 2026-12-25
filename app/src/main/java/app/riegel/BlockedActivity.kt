@@ -20,6 +20,8 @@ class BlockedActivity : NfcScreen() {
 
     override fun onResume() {
         super.onResume()
+        live = java.lang.ref.WeakReference(this)
+        if (BlockerService.phoneFirst) { finish(); return }
         BlockerService.covered()
         render()
     }
@@ -100,5 +102,9 @@ class BlockedActivity : NfcScreen() {
         finish()
     }
 
-    companion object { const val PKG = "pkg" }
+    companion object {
+        const val PKG = "pkg"
+        private var live: java.lang.ref.WeakReference<BlockedActivity>? = null
+        fun yieldToPhone() { if (BlockerService.phoneFirst) live?.get()?.takeIf { !it.isFinishing }?.finish() }
+    }
 }

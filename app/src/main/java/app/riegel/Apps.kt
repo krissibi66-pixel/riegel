@@ -63,14 +63,18 @@ object Apps {
             .map { it.activityInfo.packageName }.toSet()
     }
 
-    /** Telefon, Notrufe, Startbildschirm, Tastatur: immer offen, nicht einstellbar. */
-    fun fixedOpen(c: Context, pkg: String): Boolean {
-        if (pkg == c.packageName || pkg == "android" || pkg == "com.android.systemui") return true
+    fun isPhone(c: Context, pkg: String): Boolean {
         if (pkg in setOf("com.android.phone", "com.android.server.telecom", "com.android.incallui", "com.samsung.android.incallui",
                 "com.android.dialer", "com.google.android.dialer", "com.samsung.android.dialer", "com.android.emergency",
                 "com.google.android.apps.safetyhub", "com.android.cellbroadcastreceiver", "com.google.android.cellbroadcastreceiver")) return true
         val tm = c.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-        if (pkg == tm?.defaultDialerPackage) return true
+        return pkg == tm?.defaultDialerPackage
+    }
+
+    /** Telefon, Notrufe, Startbildschirm, Tastatur: immer offen, nicht einstellbar. */
+    fun fixedOpen(c: Context, pkg: String): Boolean {
+        if (pkg == c.packageName || pkg == "android" || pkg == "com.android.systemui") return true
+        if (isPhone(c, pkg)) return true
         val ime = Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         if (ime != null && ime.startsWith("$pkg/")) return true
         val home = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)

@@ -304,7 +304,8 @@ class E2E {
             sh(b); SystemClock.sleep(600 + wait)
             sh("$call -f 0x10000000")
             until("Telefon vorne") { "dialer" in top().lowercase() || "com.android.phone" in top() }
-            repeat(8) { SystemClock.sleep(500); assertFalse("$call nach $b, $wait ms: ${top()}", "BlockedActivity" in top()) }
+            SystemClock.sleep(1500)
+            repeat(6) { assertFalse("$call nach $b, $wait ms: ${top()}", "BlockedActivity" in top()); SystemClock.sleep(500) }
         }
     }
 
