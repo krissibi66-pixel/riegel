@@ -52,6 +52,7 @@ class E2E {
         val pm = c.packageManager
         target = listOf("com.google.android.youtube", "com.android.chrome", "com.google.android.apps.photos", "com.android.camera2")
             .first { pm.getLaunchIntentForPackage(it) != null }
+        sh("pm grant $target android.permission.POST_NOTIFICATIONS")
         home()
         Engine.offsetMs = 0; Mono.wallShift = 0
         cancelAlarm()
@@ -78,7 +79,7 @@ class E2E {
         at("2027-01-12T23:59:30"); assertFalse(Engine.state(c).locked)
         at("2027-01-13T00:00:01"); assertTrue(Engine.state(c).locked)
         at("2027-01-13T06:59:30"); assertTrue(Engine.state(c).locked)
-        at("2027-01-13T07:00:01"); assertFalse(Engine.state(c).locked)
+        at("2027-01-13T07:00:01"); assertFalse(Engine.state(c).auto); assertTrue("ohne Wecker ein freier Tag", Engine.state(c).hold)
         assertEquals(1L, Store(c).long("streak"))
         at("2027-01-16T12:00"); Engine.state(c)
         assertEquals(4L, Store(c).long("streak")); assertEquals(4L, Store(c).long("best"))
@@ -122,8 +123,8 @@ class E2E {
     }
 
     private fun morningWith(alarm: String?, next: String?): Boolean {
+        at("2027-01-12T20:00"); cancelAlarm(); SystemClock.sleep(700)
         Store(c).put("nights", "{}"); Store(c).put("early", ""); Store(c).put("hold", "")
-        cancelAlarm(); at("2027-01-12T20:00")
         if (alarm != null) { setAlarm("2027-01-13T$alarm"); Engine.state(c) }
         at("2027-01-13T02:00"); Engine.state(c)
         // Der Wecker hat geklingelt: Android kennt nur noch den nächsten
@@ -152,7 +153,7 @@ class E2E {
         open(MainActivity::class.java); shot("31_start_frei")
         at("2027-01-13T09:00:00")
         assertEquals(Tap.TIMER, Engine.tap(c, key))
-        at("2027-01-13T09:12:30"); assertEquals(Tap.EARLY, Engine.tap(c, key)); assertEquals("Noch 8 Minuten", Engine.say(c, Tap.EARLY))
+        at("2027-01-13T09:12:15"); assertEquals(Tap.EARLY, Engine.tap(c, key)); assertEquals("Noch 8 Minuten", Engine.say(c, Tap.EARLY))
         assertEquals(Tap.EARLY, Engine.tap(c, key))
         open(MainActivity::class.java); shot("32_start_timer")
         // Uhr vor und zurück: Restzeit bleibt
@@ -248,7 +249,7 @@ class E2E {
         at("2027-01-13T07:01"); Engine.state(c)
         assertEquals("open", Engine.active(c).s("app.$target")); assertEquals("3", Engine.active(c).s("jokers"))
         // Unbestätigtes verfällt mit der Sperre, danach ist nichts änderbar
-        openTimes(); assertTrue(Engine.edit(c, mapOf("sleep" to "480")))
+        Store(c).put("hold", ""); openTimes(); assertTrue(Engine.edit(c, mapOf("sleep" to "480")))
         at("2027-01-13T23:31"); Engine.state(c)
         assertEquals(0, Engine.draft(c).size)
         assertFalse(Engine.edit(c, mapOf("sleep" to "480")))

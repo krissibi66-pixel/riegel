@@ -313,6 +313,7 @@ object Engine {
         return true
     }
 
+    @Synchronized
     fun tap(c: Context, k: Key): Tap {
         val s = Store(c)
         if (!s.ready || s.role != "lock") return Tap.NOT_READY
@@ -356,6 +357,7 @@ object Engine {
         return Rules.jokerProblem(st.now, active(c), jokersUsed(c, st.night), st.joker, st.auto || st.manual || st.hold)
     }
 
+    @Synchronized
     fun useJoker(c: Context, why: String): Boolean {
         if (why.isBlank() || jokerProblem(c) != null) return false
         val st = state(c)

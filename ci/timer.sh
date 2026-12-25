@@ -8,7 +8,7 @@ near(){ [ -n "$2" ] && [ "$2" != null ] && d=$(($2 - $3)) && [ ${d#-} -le "$4" ]
 want(){ case "$2" in *"$3"*) say "OK   $1";; *) say "FEHLER $1: $2"; fail=1;; esac; }
 host(){ date +%s; }
 on(){ adb shell settings put secure enabled_accessibility_services null; sleep 2; adb shell settings put secure enabled_accessibility_services app.riegel/app.riegel.BlockerService; adb shell settings put secure accessibility_enabled 1; sleep 3; }
-boot(){ adb reboot; sleep 10; adb wait-for-device; for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 25; adb root >/dev/null; sleep 3; adb wait-for-device; }
+boot(){ adb reboot; sleep 10; adb wait-for-device; for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 25; adb root >/dev/null; sleep 3; adb wait-for-device; adb shell cmd alarm set-timezone $tz; sleep 3; }
 adb root >/dev/null; sleep 3; adb wait-for-device
 # Die normale Testversion ohne erhöhte Nummer passt hier auch: gleiche Regeln
 h=$(date -u +%-H); off=$((8 - h)); [ $off -lt -12 ] && off=$((off + 24)); [ $off -gt 14 ] && off=$((off - 24))

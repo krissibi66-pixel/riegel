@@ -67,8 +67,8 @@ object Rules {
         return Seen(null, if (counted) kept.toLocalDate() else null)
     }
 
-    /** Angebrochene Minuten zählen als ganze, damit nie «0 Minuten» dasteht. */
-    fun mins(ms: Long): Int = ((ms + 59_999) / 60_000).toInt()
+    /** Gerundete Minuten, aber nie «0 Minuten», solange noch etwas übrig ist. */
+    fun mins(ms: Long): Int = if (ms <= 0) 0 else ((ms + 30_000) / 60_000).toInt().coerceAtLeast(1)
     fun minutes(ms: Long): String = mins(ms).let { if (it == 1) "1 Minute" else "$it Minuten" }
 
     /** Zu welcher Nacht gehört dieser Moment? Vor dem Morgen zählt der Vortag. */

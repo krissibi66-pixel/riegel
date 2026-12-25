@@ -32,6 +32,8 @@ check "Automatische Sperre mit echter Uhr" blocked
 adb reboot; sleep 10; adb wait-for-device
 for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 25
 adb shell date
+# Das virtuelle Handy übernimmt beim Start die Zeitzone des Rechners
+adb shell cmd alarm set-timezone $tz; sleep 3
 check "Sperre nach Neustart" blocked
 before=$(adb shell run-as app.riegel cat shared_prefs/riegel3.xml | md5sum)
 adb install -r riegel-v4-test.apk
