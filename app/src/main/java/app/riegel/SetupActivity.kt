@@ -50,7 +50,7 @@ class SetupActivity : Screen() {
             4 -> {
                 p.put(big("Zeiten", 56f), 8)
                 p.put(txt("Stell sie jetzt in Ruhe ein. Später brauchst du dafür den Schlüssel und 24 Stunden Geduld.", 17f, P.soft), 12)
-                TimesForm.add(this, p, true) { Engine.edit(this, it); render() }
+                TimesForm.add(this, p, true, true) { Engine.edit(this, it); render() }
                 p.put(button("Passt so") { next() }, 32)
             }
             5 -> perm(p, "Notfallschlüssel", "Falls Riegel einmal klemmt. Du siehst ihn nur einmal, halte also den Ort zum Speichern bereit.",
@@ -60,6 +60,7 @@ class SetupActivity : Screen() {
             8 -> perm(p, "Akku", "Damit Android den Riegel nachts nicht schlafen legt.", Perm.battery(this), false, null) { Perm.askBattery(this) }
             else -> {
                 s.put("ready", true)
+                s.put("since", Engine.ms())
                 // War die Sperrzeit heute schon vorbei, bleibt noch eine Stunde
                 s.put("grace", Engine.ms() + 60 * 60_000L)
                 s.put("lastNight", Rules.nightOf(Engine.now(), Engine.active(this)).minusDays(1).toString())

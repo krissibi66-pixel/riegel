@@ -12,6 +12,15 @@
         <item name="android:fontFamily">@font/plex_regular</item>
     </style>
     <style name="Theme.Riegel" parent="Base.Riegel" />
+    <style name="Theme.Riegel.Tap" parent="Base.Riegel">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.5</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
     <style name="Dialog.Riegel" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorSurfaceContainerHigh">@color/card</item>
         <item name="colorSurface">@color/card</item>

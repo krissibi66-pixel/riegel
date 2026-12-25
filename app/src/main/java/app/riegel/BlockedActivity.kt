@@ -33,8 +33,22 @@ class BlockedActivity : NfcScreen() {
         top.addView(bolt)
         top.addView(txt("Riegel ist zu", 13f, P.dim).apply { setPadding(dp(12), 0, 0, 0) })
         p.put(top)
-        p.put(txt("$app ist zu bis", 15f, P.soft), 52)
-        p.put(big(Rules.hm(Rules.minute(st.end)), 112f), 2)
+        val (over, main) = when {
+            st.hold && st.waitLeft == null -> "$app ist noch zu" to "Freier Tag"
+            st.hold && st.waitLeft == 0L -> "$app ist noch zu" to "Bereit"
+            st.hold -> "$app ist noch zu, Timer läuft" to "${Rules.mins(st.waitLeft!!)} min"
+            else -> "$app ist zu bis" to Rules.hm(Rules.minute(st.end))
+        }
+        p.put(txt(over, 15f, P.soft), 52)
+        p.put(big(main, if (main == "Freier Tag") 76f else 112f), 2)
+        val more = when {
+            st.hold && st.waitLeft == null -> "Einmal antippen startet den Timer."
+            st.hold && st.waitLeft != 0L -> "Danach nochmals antippen."
+            st.hold -> null
+            st.auto -> if (st.left > 0) "${Rules.minutes(st.left)} Guthaben" else "Guthaben leer"
+            else -> null
+        }
+        if (more != null) p.put(txt(more, 15f, P.soft), 10)
         p.gap()
 
         val note = Engine.active(this).s("note")
@@ -47,8 +61,7 @@ class BlockedActivity : NfcScreen() {
         if (hint == "NFC ist aus.") {
             foot.addView(link("NFC ist aus. Einschalten") { openNfcSwitch() }, lp(0, WRAP, 1f))
         } else {
-            val s = if (st.auto && st.tempUsed) "Heute Nacht schon entsperrt" else Store(this).str("hint").ifEmpty { "Entsperren mit deinem Schlüssel" }
-            foot.addView(txt(s, 13f, P.soft), lp(0, WRAP, 1f))
+            foot.addView(txt(Engine.hint(this), 13f, P.soft), lp(0, WRAP, 1f))
         }
         foot.addView(link("Etwas stimmt nicht") { startActivity(Intent(this, EmergencyActivity::class.java)) }.apply { gravity = Gravity.CENTER_VERTICAL or Gravity.END; setPadding(dp(12), 0, 0, 0) })
         p.put(foot, 14)
@@ -57,15 +70,29 @@ class BlockedActivity : NfcScreen() {
 
     public override fun onKey(key: Key) {
         val r = Engine.tap(this, key)
-        if (r == Tap.TEMP || r == Tap.UNLOCKED) {
+        toast(Engine.say(this, r))
+        if (r == Tap.OPEN || r == Tap.UNLOCKED || r == Tap.FREE) {
             bolt.slideTo(0.06f) {
-                if (r == Tap.TEMP) Engine.state(this).temp?.let { toast("Offen bis ${Rules.hm(Rules.minute(it))}.") }
                 val i = intent.getStringExtra(PKG)?.let { packageManager.getLaunchIntentForPackage(it) }
                 if (i != null) startActivity(i)
                 finish()
             }
-        } else toast(tapText(r))
+        } else render()
     }
+
+    // Restzeit aktuell halten, solange der Bildschirm offen ist
+    private val h = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            val st = Engine.state(this@BlockedActivity)
+            val sig = "${st.locked}${st.waitLeft?.let { Rules.mins(it) }}${st.hold}"
+            if (sig != shown) { shown = sig; render() }
+            if (!isFinishing) h.postDelayed(this, 2000)
+        }
+    }
+    private var shown = ""
+    override fun onStart() { super.onStart(); h.postDelayed(tick, 2000) }
+    override fun onStop() { super.onStop(); h.removeCallbacks(tick) }
 
     private fun home() {
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -73,13 +100,4 @@ class BlockedActivity : NfcScreen() {
     }
 
     companion object { const val PKG = "pkg" }
-}
-
-fun tapText(t: Tap): String = when (t) {
-    Tap.USED -> "Für diese Nacht aufgebraucht."
-    Tap.UNKNOWN -> "Dieser Schlüssel ist nicht gekoppelt."
-    Tap.OPEN_ALREADY -> "Ist schon offen."
-    Tap.NOT_READY -> "Riegel ist noch nicht bereit."
-    Tap.LOCKED -> "Zu."
-    Tap.UNLOCKED, Tap.TEMP -> "Offen."
 }

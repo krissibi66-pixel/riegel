@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 
 /** Weckt Riegel zum nächsten wichtigen Zeitpunkt. */
@@ -20,11 +21,11 @@ object Sched {
         times += Engine.epoch(st.start)
         times += Engine.epoch(st.start) - remindMin(s) * 60_000L
         times += Engine.epoch(st.end)
-        st.temp?.let { times += Engine.epoch(it) }
+        if (st.hold) times += now + (s.json("hold").optLong("cap") - Mono.now(c)).coerceAtLeast(1000)
         if (st.travel) times += now + 15 * 60_000L
         // Damit ein neuer Wecker am Abend rechtzeitig zählt
         times += now + 3 * 3600_000L
-        val at = times.filter { it > now + 500 }.min() - Engine.offsetMs
+        val at = times.filter { it > now + 500 }.min() - Engine.offsetMs - Mono.wallShift
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = PendingIntent.getBroadcast(c, 1, Intent(c, TickReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -32,6 +33,26 @@ object Sched {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } catch (e: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+        timer(c, st, am)
+        TimerNote.update(c, st)
+    }
+
+    /** Weckruf für laufende Timer, unabhängig von der Uhrzeit. */
+    private fun timer(c: Context, st: St, am: AlarmManager) {
+        val pi = PendingIntent.getBroadcast(c, 3, Intent(c, TickReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val left = when {
+            st.openLeft > 61_000 -> st.openLeft - 60_000
+            st.openLeft > 0 -> st.openLeft
+            (st.waitLeft ?: 0) > 0 -> st.waitLeft!!
+            else -> { am.cancel(pi); return }
+        }
+        val at = SystemClock.elapsedRealtime() + left + 100
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
         }
     }
 
@@ -41,7 +62,7 @@ object Sched {
     fun remind(c: Context, st: St) {
         val s = Store(c)
         val min = remindMin(s)
-        if (min <= 0 || st.travel || st.auto || st.manual) return
+        if (min <= 0 || st.travel || st.auto || st.manual || st.hold) return
         val from = st.start.minusMinutes(min.toLong())
         if (st.now.isBefore(from) || !st.now.isBefore(st.start)) return
         if (s.str("reminded") == st.night.toString()) return

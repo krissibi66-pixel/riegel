@@ -66,6 +66,7 @@ class BlockerService : AccessibilityService() {
     private fun check() {
         if (pkg.isEmpty() || pkg == packageName) { Engine.state(this); return }
         val st = Engine.state(this)
+        if (st.openLeft in 1..12_000) { h.removeCallbacks(expire); h.postDelayed(expire, st.openLeft + 50) }
         if (!Apps.blocksNow(this, pkg, cls, st)) return
         val t = android.os.SystemClock.elapsedRealtime()
         if (t - lastShown < 1000) return
@@ -77,6 +78,7 @@ class BlockerService : AccessibilityService() {
         h.postDelayed(verify, 1300)
     }
 
+    private val expire = Runnable { Engine.changed(this) }
     private var tries = 0
     private val verify = object : Runnable {
         override fun run() {

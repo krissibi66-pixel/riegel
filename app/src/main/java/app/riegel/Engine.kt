@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
+import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -13,22 +14,26 @@ import java.time.ZoneId
 
 data class St(
     val now: LocalDateTime, val night: LocalDate, val start: LocalDateTime, val end: LocalDateTime,
-    val auto: Boolean, val manual: Boolean, val temp: LocalDateTime?, val tempUsed: Boolean,
+    val auto: Boolean, val manual: Boolean,
+    /** Guthaben: läuft gerade noch so lange (0 = zu) und so viel ist übrig. */
+    val openLeft: Long, val left: Long,
+    /** Freier Morgen. waitLeft: null = Timer nicht gestartet, 0 = bereit. */
+    val hold: Boolean, val waitLeft: Long?, val freeNext: Boolean,
     val joker: Boolean, val travel: Boolean, val emergency: Boolean, val byAlarm: Boolean,
 ) {
     /** Sind die gesperrten Apps gerade zu? */
-    val locked get() = (auto || manual) && temp == null
-    /** Dürfen Regeln geändert werden? Während der 20 Minuten nicht. */
-    val editable get() = emergency || !(auto || manual)
+    val locked get() = hold || ((auto || manual) && openLeft == 0L)
+    /** Dürfen Regeln geändert werden? Auch mit laufendem Guthaben nicht. */
+    val editable get() = emergency || !(auto || manual || hold)
 }
 
-enum class Tap { LOCKED, UNLOCKED, TEMP, USED, OPEN_ALREADY, UNKNOWN, NOT_READY }
+enum class Tap { LOCKED, UNLOCKED, OPEN, CLOSED, USED, TIMER, EARLY, FREE, UNKNOWN, NOT_READY }
 
 object Engine {
     /** Nur für Tests: verschiebt die Uhr der App. */
     @Volatile var offsetMs = 0L
 
-    fun ms(): Long = System.currentTimeMillis() + offsetMs
+    fun ms(): Long = Mono.wall()
     fun ldt(ms: Long): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
     fun epoch(t: LocalDateTime): Long = t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     fun now(): LocalDateTime = ldt(ms())
@@ -127,6 +132,7 @@ object Engine {
     private fun alarm(c: Context, night: LocalDate, cfg: Cfg): LocalDateTime? {
         val s = Store(c)
         val next = (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.let { ldt(it.triggerTime) }
+        noteEarly(s, next, cfg)
         if (Rules.alarmCounts(night, next, cfg)) {
             s.put("alarm", next.toString())
             return next
@@ -137,6 +143,33 @@ object Engine {
         if (next != null && next.isBefore(morning) && Rules.alarmCounts(night, kept, cfg)) return kept
         s.put("alarm", "")
         return null
+    }
+
+    private fun date(x: String): LocalDateTime? = try { LocalDateTime.parse(x) } catch (e: Exception) { null }
+
+    /** Merkt sich frühe Wecker, denn nach dem Klingeln zeigt Android nur noch den nächsten. */
+    private fun noteEarly(s: Store, next: LocalDateTime?, cfg: Cfg) {
+        val kept = date(s.str("early"))
+        val r = Rules.seen(kept, next, now(), cfg)
+        r.rang?.let { d -> s.night(d.minusDays(1).toString()) { put("rang", true) } }
+        if (r.keep != kept) s.put("early", r.keep?.toString() ?: "")
+    }
+
+    private fun hasEarly(s: Store, night: LocalDate) =
+        s.night(night.toString()).optBoolean("rang") || date(s.str("early"))?.toLocalDate() == night.plusDays(1)
+
+    /** Entscheidet am Morgen genau einmal, ob der Tag frei ist. */
+    private fun morning(c: Context, s: Store, cfg: Cfg, now: LocalDateTime, t: Long) {
+        val night = Rules.nightOf(now, cfg).minusDays(1)
+        val rec = s.night(night.toString())
+        if (rec.has("free")) return
+        val end = Rules.endOf(night, cfg)
+        if (s.long("since") == 0L) s.put("since", ms())
+        val cap = night.plusDays(1).atStartOfDay().plusMinutes(cfg.i("cap").toLong())
+        val free = s.long("since") < epoch(end) && !s.bool("travel") && !hasEarly(s, night)
+        s.night(night.toString()) { put("free", free) }
+        if (free && now.isBefore(cap)) s.put("hold", JSONObject()
+            .put("cap", t + epoch(cap) - epoch(now)).put("len", cfg.i("wait") * 60_000L).put("wait", 0L).toString())
     }
 
     fun serviceOn(c: Context): Boolean {
@@ -161,12 +194,21 @@ object Engine {
         val key = night.toString()
         if (active) finishNights(c, s, night)
 
+        val mono = Mono.now(c)
+        val al = alarm(c, night, cfg)
+        if (active) morning(c, s, cfg, now, mono)
+        if (s.str("hold").isNotEmpty() && (!active || s.bool("travel") || mono >= s.json("hold").optLong("cap"))) s.put("hold", "")
+        val hj = s.json("hold")
+        val hold = active && hj.has("cap")
+        val waitEnd = hj.optLong("wait", 0L)
+
         val rec = s.night(key)
         val joker = rec.has("joker")
-        val al = alarm(c, night, cfg)
         var start = Rules.startOf(night, al, joker, cfg)
         val grace = s.long("grace")
-        if (grace > 0 && Rules.nightOf(ldt(grace), cfg) == night) start = Rules.firstNight(start, ldt(grace))
+        if (grace > 0 && Rules.nightOf(ldt(grace), cfg) == night) {
+            start = Rules.firstNight(start, ldt(grace), night.plusDays(1).atStartOfDay().plusMinutes(cfg.i("latest").toLong()))
+        }
         val end = Rules.endOf(night, cfg)
         val travel = s.bool("travel")
 
@@ -184,13 +226,17 @@ object Engine {
             s.night(key) { put("started", true); put("start", start.toString()) }
             if (t - epoch(start) < 120_000) buzz(c)
         }
-        if ((auto || manual) && !emergency && draft(c).isNotEmpty()) s.put("draft", emptyMap())
+        if ((auto || manual || hold) && !emergency && draft(c).isNotEmpty()) s.put("draft", emptyMap())
         if (auto && !serviceOn(c) && !rec.optBoolean("breach") && !emergency) s.night(key) { put("breach", true) }
         if (active && travel && !now.isBefore(start) && !rec.optBoolean("travel")) s.night(key) { put("travel", true) }
 
-        val tempMs = rec.optLong("temp", 0L)
-        val temp = if (t < tempMs) ldt(tempMs) else null
-        return St(now, night, start, end, auto, manual, temp, tempMs > 0, joker, travel, emergency,
+        // Gespeichert ist der Zeitpunkt, an dem das Guthaben leer ist. Die Restzeit folgt daraus.
+        val openEnd = rec.optLong("openEnd", 0L)
+        val openLeft = if (auto && openEnd > 0) (openEnd - mono).coerceAtLeast(0) else 0L
+        val left = if (openEnd > 0) openLeft else rec.optLong("left", cfg.i("unlock") * 60_000L)
+        val waitLeft = if (hold && waitEnd > 0) (waitEnd - mono).coerceAtLeast(0) else null
+        return St(now, night, start, end, auto, manual, openLeft, left, hold, waitLeft,
+            !hasEarly(s, night) && !travel, joker, travel, emergency,
             !joker && Rules.alarmCounts(night, al, cfg))
     }
 
@@ -216,16 +262,41 @@ object Engine {
         s.put("lastNight", current.minusDays(1).toString())
     }
 
-    fun buzz(c: Context) {
+    /** Jede Bedeutung fühlt sich anders an. */
+    fun buzz(c: Context, r: Tap = Tap.LOCKED) {
+        val p = when (r) {
+            Tap.OPEN, Tap.UNLOCKED, Tap.FREE -> longArrayOf(0, 45, 90, 45)
+            Tap.LOCKED, Tap.CLOSED -> longArrayOf(0, 260)
+            Tap.TIMER -> longArrayOf(0, 40, 100, 40, 100, 40, 100, 160)
+            Tap.EARLY, Tap.USED -> longArrayOf(0, 25)
+            else -> return
+        }
         try {
             @Suppress("DEPRECATION")
-            (c.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
-                .vibrate(VibrationEffect.createOneShot(45, VibrationEffect.DEFAULT_AMPLITUDE))
+            (c.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).vibrate(VibrationEffect.createWaveform(p, -1))
         } catch (e: Exception) {
         }
     }
 
     // --- Aktionen ------------------------------------------------------------
+
+    fun hint(c: Context): String = Store(c).str("hint").ifEmpty { "Entsperren mit deinem Schlüssel" }
+
+    /** Kurze Rückmeldung nach einem Tipp. */
+    fun say(c: Context, r: Tap): String {
+        val st = state(c)
+        return when (r) {
+            Tap.OPEN -> "Offen, noch ${Rules.minutes(st.openLeft)}"
+            Tap.CLOSED -> "Zu, ${Rules.minutes(st.left)} übrig"
+            Tap.USED -> "Guthaben leer. Zu bis ${Rules.hm(Rules.minute(st.end))}"
+            Tap.TIMER -> "Timer läuft, ${Rules.minutes(st.waitLeft ?: 0)}"
+            Tap.EARLY -> "Noch ${Rules.minutes(st.waitLeft ?: 0)}"
+            Tap.FREE, Tap.UNLOCKED -> "Offen bis heute Abend"
+            Tap.LOCKED -> "Zu"
+            Tap.UNKNOWN -> "Dieser Schlüssel ist nicht gekoppelt"
+            Tap.NOT_READY -> lockProblem(c) ?: "Riegel ist noch nicht bereit"
+        }
+    }
 
     fun lockProblem(c: Context): String? = when {
         !serviceOn(c) -> "Der Sperrdienst ist aus."
@@ -233,11 +304,11 @@ object Engine {
         else -> null
     }
 
-    fun lockNow(c: Context): Boolean {
+    fun lockNow(c: Context, feel: Boolean = true): Boolean {
         if (lockProblem(c) != null) return false
         Store(c).put("manualAt", ms())
         state(c)
-        buzz(c)
+        if (feel) buzz(c)
         changed(c)
         return true
     }
@@ -247,19 +318,29 @@ object Engine {
         if (!s.ready || s.role != "lock") return Tap.NOT_READY
         if (!s.knows(k)) return Tap.UNKNOWN
         val st = state(c)
+        val t = Mono.now(c)
+        val key = st.night.toString()
         val r = when {
-            st.auto && st.temp != null -> Tap.OPEN_ALREADY
-            st.auto && st.tempUsed -> Tap.USED
-            st.auto -> {
-                val until = minOf(ms() + active(c).i("unlock") * 60_000L, epoch(st.end))
-                s.night(st.night.toString()) { put("temp", until) }
-                s.put("manualAt", 0L)
-                Tap.TEMP
+            st.hold -> when (st.waitLeft) {
+                null -> {
+                    val h = s.json("hold")
+                    s.put("hold", h.put("wait", t + h.getLong("len")).toString())
+                    Tap.TIMER
+                }
+                0L -> { s.put("hold", ""); s.put("manualAt", 0L); Tap.FREE }
+                else -> Tap.EARLY
             }
+            st.openLeft > 0 -> { s.night(key) { put("left", st.openLeft); put("openEnd", 0L) }; Tap.CLOSED }
+            st.auto && st.left > 0 -> {
+                s.night(key) { put("openEnd", t + st.left) }
+                s.put("manualAt", 0L)
+                Tap.OPEN
+            }
+            st.auto -> Tap.USED
             st.manual -> { s.put("manualAt", 0L); Tap.UNLOCKED }
-            else -> if (lockNow(c)) Tap.LOCKED else Tap.NOT_READY
+            else -> if (lockNow(c, false)) Tap.LOCKED else Tap.NOT_READY
         }
-        buzz(c)
+        buzz(c, r)
         changed(c)
         return r
     }
@@ -272,7 +353,7 @@ object Engine {
 
     fun jokerProblem(c: Context): String? {
         val st = state(c)
-        return Rules.jokerProblem(st.now, active(c), jokersUsed(c, st.night), st.joker, st.auto || st.manual)
+        return Rules.jokerProblem(st.now, active(c), jokersUsed(c, st.night), st.joker, st.auto || st.manual || st.hold)
     }
 
     fun useJoker(c: Context, why: String): Boolean {
@@ -327,6 +408,7 @@ object Engine {
     }
 
     fun changed(c: Context) {
+        TapActivity.enable(c)
         Sched.next(c)
         BlockerService.poke()
     }

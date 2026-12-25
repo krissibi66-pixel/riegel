@@ -17,7 +17,7 @@ class MainActivity : NfcScreen() {
     private var sig = ""
     private val h = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
-        override fun run() { if (tab == 0) refreshHome(); h.postDelayed(this, 5000) }
+        override fun run() { if (tab == 0) refreshHome(); h.postDelayed(this, 2000) }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -41,11 +41,14 @@ class MainActivity : NfcScreen() {
     override fun onPause() { super.onPause(); h.removeCallbacks(tick) }
 
     public override fun onKey(key: Key) {
-        if (Engine.draft(this).isNotEmpty()) { AuthActivity.start(this, AuthActivity.REVIEW); return }
+        if (Engine.draft(this).isNotEmpty() && Engine.state(this).editable) { AuthActivity.start(this, AuthActivity.REVIEW); return }
         val r = Engine.tap(this, key)
         val b = bolt
-        if (b == null || r !in setOf(Tap.LOCKED, Tap.UNLOCKED, Tap.TEMP)) { toast(tapText(r)); render() }
-        else b.slideTo(if (r == Tap.LOCKED) 1f else 0.06f) { render() }
+        toast(Engine.say(this, r))
+        when {
+            b == null || r in setOf(Tap.USED, Tap.TIMER, Tap.EARLY, Tap.UNKNOWN, Tap.NOT_READY) -> render()
+            else -> b.slideTo(if (r == Tap.LOCKED || r == Tap.CLOSED) 1f else 0.06f) { render() }
+        }
     }
 
     fun render() {
@@ -72,7 +75,7 @@ class MainActivity : NfcScreen() {
 
     // --- Riegel --------------------------------------------------------------
 
-    private fun homeSig(st: St) = "${st.locked}${st.temp}${st.auto}${st.manual}${st.start}${st.joker}${st.travel}${st.emergency}${Engine.serviceOn(this)}${Engine.draft(this).size}"
+    private fun homeSig(st: St) = "${st.locked}${st.openLeft > 0}${Rules.mins(st.openLeft)}${Rules.mins(st.left)}${st.hold}${st.waitLeft?.let { Rules.mins(it) }}${st.freeNext}${st.auto}${st.manual}${st.start}${st.joker}${st.travel}${st.emergency}${Engine.serviceOn(this)}${Engine.draft(this).size}"
 
     private fun refreshHome() {
         val st = Engine.state(this)
@@ -83,7 +86,7 @@ class MainActivity : NfcScreen() {
     }
 
     private fun progress(st: St) =
-        if (st.travel || st.temp != null) 0.06f else Rules.boltProgress(st.now, st.start, st.locked)
+        if (!st.locked && (st.travel || st.openLeft > 0)) 0.06f else Rules.boltProgress(st.now, st.start, st.locked)
 
     private fun home(): View {
         val s = Store(this)
@@ -92,7 +95,10 @@ class MainActivity : NfcScreen() {
         val cfg = Engine.active(this)
         val p = col().apply { setPadding(dp(28), dp(56), dp(28), dp(16)) }
         val (over, time) = when {
-            st.temp != null -> "Offen bis" to Rules.hm(Rules.minute(st.temp))
+            st.hold && st.waitLeft == null -> "Freier Tag" to "Noch zu"
+            st.hold && st.waitLeft == 0L -> "Timer fertig" to "Bereit"
+            st.hold -> "Timer läuft, noch" to "${Rules.mins(st.waitLeft!!)} min"
+            st.openLeft > 0 -> "Offen, noch" to "${Rules.mins(st.openLeft)} min"
             st.locked -> "Zu bis" to Rules.hm(Rules.minute(st.end))
             st.travel -> "Unterwegs" to "Offen"
             else -> "Sperrt um" to Rules.hm(Rules.minute(st.start))
@@ -101,6 +107,8 @@ class MainActivity : NfcScreen() {
         p.put(big(time, 112f), 2)
         val mode = when {
             st.joker && !st.locked -> "Heute Nacht frei"
+            st.hold -> "Offen von selbst ab ${Rules.hm(cfg.i("cap"))}"
+            st.auto && st.freeNext -> "Danach freier Tag"
             st.manual && !st.auto -> "Von Hand"
             s.long("grace") > 0 && st.start == Engine.ldt(s.long("grace")) -> "Erster Abend"
             st.byAlarm -> "Abend, nach dem Wecker"
@@ -120,7 +128,7 @@ class MainActivity : NfcScreen() {
             contentDescription = if (st.locked) "Riegel ist zu" else "Riegel. Antippen oder halten zum Sperren"
         }
         bolt = b
-        if (!st.locked && !st.auto) {
+        if (!st.locked && !st.auto && !st.hold) {
             b.onTap = { askLock() }
             b.onHold = { lockNow() }
         }
@@ -128,8 +136,12 @@ class MainActivity : NfcScreen() {
         val legend = FrameLayout(this)
         fun leg(t: String, g: Int) = legend.addView(txt(t, 12.5f, P.dim), FrameLayout.LayoutParams(WRAP, WRAP, g))
         when {
-            st.locked -> leg(if (st.auto && st.tempUsed) "Heute Nacht schon entsperrt" else s.str("hint").ifEmpty { "Entsperren mit deinem Schlüssel" }, Gravity.CENTER)
-            st.temp != null -> leg("Danach wieder zu", Gravity.CENTER)
+            st.hold && st.waitLeft == null -> leg("Einmal antippen startet den Timer", Gravity.CENTER)
+            st.hold && st.waitLeft != 0L -> leg("Danach nochmals antippen", Gravity.CENTER)
+            st.hold -> leg(Engine.hint(this), Gravity.CENTER)
+            st.locked && st.auto -> leg(if (st.left > 0) "${Rules.minutes(st.left)} Guthaben" else "Guthaben leer", Gravity.CENTER)
+            st.locked -> leg(Engine.hint(this), Gravity.CENTER)
+            st.openLeft > 0 -> leg("Nochmals antippen sperrt, der Rest bleibt", Gravity.CENTER)
             st.travel -> leg("Zuhause geht der Modus von selbst aus", Gravity.CENTER)
             else -> {
                 leg(Rules.hm(Rules.minute(st.start.minusHours(3))), Gravity.START)
@@ -173,6 +185,7 @@ class MainActivity : NfcScreen() {
             st.emergency -> p.put(note("Einstellungen offen bis ${Rules.hm(Rules.minute(Engine.ldt(s.long("emergencyUntil"))))}") { tab = 3; render() }, 12)
             d > 0 -> p.put(note(if (d == 1) "1 Änderung wartet auf den Schlüssel" else "$d Änderungen warten auf den Schlüssel") { AuthActivity.start(this, AuthActivity.REVIEW) }, 12)
             nfcHint() == "NFC ist aus." -> p.put(note("NFC ist aus") { openNfcSwitch() }, 12)
+            !st.locked && !Perm.battery(this) -> p.put(note("Akku-Ausnahme erlauben") { Perm.askBattery(this) }, 12)
         }
         p.gap()
         p.put(link(if (st.travel) "Unterwegs ausschalten" else "Unterwegs") { travel(st) }.apply { gravity = Gravity.CENTER }, 12)
@@ -286,7 +299,7 @@ class MainActivity : NfcScreen() {
         val p = tabPage("Zeiten")
         readOnly(p, ok)
         if (ok && !st.emergency) hurdle(p)
-        TimesForm.add(this, p, open) { m ->
+        TimesForm.add(this, p, open, ok) { m ->
             if (!Engine.edit(this, m)) toast("Das geht gerade nicht.")
             render()
         }

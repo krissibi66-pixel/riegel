@@ -30,21 +30,46 @@ class Cfg(val m: Map<String, String> = emptyMap()) {
         val DEF = mapOf(
             "latest" to "0", "sleep" to "510", "alarmFrom" to "240", "alarmTo" to "780",
             "end" to "420", "unlock" to "20", "jokers" to "2", "jokerUntil" to "1320",
-            "jokerLock" to "90", "strict" to "1", "home" to "", "radius" to "300", "note" to "",
+            "jokerLock" to "90", "free" to "480", "wait" to "20", "cap" to "780", "strict" to "1", "home" to "", "radius" to "300", "note" to "",
         )
     }
 }
 
 object Rules {
     /** Diese Werte sind nach dem Einrichten fest und brauchen eine Anfrage mit Wartezeit. */
-    val TIME_KEYS = setOf("latest", "sleep", "end", "alarmFrom", "alarmTo", "unlock", "jokers", "jokerUntil", "jokerLock")
+    val TIME_KEYS = setOf("latest", "sleep", "end", "alarmFrom", "alarmTo", "jokers", "jokerUntil", "jokerLock")
 
     /**
      * Schonfrist am ersten Abend: nur wenn die Sperrzeit beim Einrichten schon vorbei war.
-     * Wer um 23:25 einrichtet, wird trotzdem um 00:00 gesperrt.
+     * Wer um 23:25 einrichtet, wird trotzdem um 00:00 gesperrt, auch wenn der Wecker früher sperren würde.
      */
-    fun firstNight(start: LocalDateTime, grace: LocalDateTime?): LocalDateTime =
-        if (grace != null && start.isBefore(grace.minusHours(1))) grace else start
+    fun firstNight(start: LocalDateTime, grace: LocalDateTime?, latest: LocalDateTime): LocalDateTime {
+        if (grace == null) return start
+        val setup = grace.minusHours(1)
+        if (!start.isBefore(setup)) return start
+        return if (latest.isAfter(setup) && latest.isBefore(grace)) latest else grace
+    }
+
+    /** Früher Wecker: an diesem Morgen ist kein freier Tag. */
+    fun early(alarm: LocalDateTime?, c: Cfg): Boolean =
+        alarm != null && minute(alarm) >= c.i("alarmFrom") && minute(alarm) <= c.i("free")
+
+    /** Was mit dem gemerkten frühen Wecker passiert, wenn Android den nächsten meldet. */
+    data class Seen(val keep: LocalDateTime?, val rang: LocalDate?)
+
+    fun seen(kept: LocalDateTime?, next: LocalDateTime?, now: LocalDateTime, c: Cfg): Seen {
+        // Ab 04:00 am selben Morgen gilt ein verschwundener Wecker als geklingelt (auch vorzeitig ausgeschaltet)
+        val counted = kept != null && !now.isBefore(kept.toLocalDate().atStartOfDay().plusMinutes(c.i("alarmFrom").toLong()))
+        if (early(next, c)) return Seen(next, if (kept != null && kept.toLocalDate() != next!!.toLocalDate() && counted) kept.toLocalDate() else null)
+        if (kept == null) return Seen(null, null)
+        if (!now.isBefore(kept)) return Seen(null, kept.toLocalDate())
+        if (next != null && next.isBefore(kept)) return Seen(kept, null)
+        return Seen(null, if (counted) kept.toLocalDate() else null)
+    }
+
+    /** Angebrochene Minuten zählen als ganze, damit nie «0 Minuten» dasteht. */
+    fun mins(ms: Long): Int = ((ms + 59_999) / 60_000).toInt()
+    fun minutes(ms: Long): String = mins(ms).let { if (it == 1) "1 Minute" else "$it Minuten" }
 
     /** Zu welcher Nacht gehört dieser Moment? Vor dem Morgen zählt der Vortag. */
     fun nightOf(now: LocalDateTime, c: Cfg): LocalDate =
@@ -108,8 +133,8 @@ object Rules {
                 val pkg = if (key == "note") value else key.substringAfter('.')
                 pkg.isNotEmpty() && isBlocked(base, pkg, auto(pkg)) && !isBlocked(base.with(key, value), pkg, auto(pkg))
             }
-            key in setOf("latest", "unlock", "jokers", "jokerUntil", "jokerLock", "alarmFrom") -> n(value) > n(old)
-            key in setOf("sleep", "end", "alarmTo", "radius") -> n(value) < n(old)
+            key in setOf("latest", "free", "unlock", "jokers", "jokerUntil", "jokerLock", "alarmFrom") -> n(value) > n(old)
+            key in setOf("sleep", "wait", "cap", "end", "alarmTo", "radius") -> n(value) < n(old)
             key == "strict" -> value == "0"
             key == "home" -> old.isNotEmpty()
             else -> true

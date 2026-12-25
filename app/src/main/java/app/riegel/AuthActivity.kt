@@ -77,7 +77,7 @@ class AuthActivity : NfcScreen() {
             done()
             return
         }
-        if (!s.knows(key)) { toast(tapText(Tap.UNKNOWN)); return }
+        if (!s.knows(key)) { toast(Engine.say(this, Tap.UNKNOWN)); return }
         Engine.buzz(this)
         when (mode) {
             REVIEW -> { Engine.confirm(this); done() }

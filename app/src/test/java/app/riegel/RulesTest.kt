@@ -76,11 +76,54 @@ class RulesTest {
 
     @Test fun firstNight() {
         val s = t("2027-01-13T00:00")
-        // Um 23:25 eingerichtet: es bleibt bei 00:00, nicht 00:25
-        assertEquals(s, Rules.firstNight(s, t("2027-01-13T00:25")))
-        // Um 00:30 eingerichtet: noch eine Stunde
-        assertEquals(t("2027-01-13T01:30"), Rules.firstNight(s, t("2027-01-13T01:30")))
-        assertEquals(s, Rules.firstNight(s, null))
+        assertEquals(s, Rules.firstNight(s, t("2027-01-13T00:25"), s))
+        // Früher Wecker, um 23:25 eingerichtet: nie über die Grenze von 00:00 hinaus
+        assertEquals(s, Rules.firstNight(t("2027-01-12T22:00"), t("2027-01-13T00:25"), s))
+        assertEquals(t("2027-01-13T01:30"), Rules.firstNight(s, t("2027-01-13T01:30"), s))
+        assertEquals(s, Rules.firstNight(s, null, s))
+    }
+
+    @Test fun earlyAlarmIsRemembered() {
+        val a = t("2027-01-13T06:30")
+        assertTrue(Rules.early(a, c)); assertTrue(Rules.early(t("2027-01-13T07:45"), c)); assertTrue(Rules.early(t("2027-01-13T08:00"), c))
+        assertFalse(Rules.early(t("2027-01-13T10:00"), c)); assertFalse(Rules.early(null, c)); assertFalse(Rules.early(t("2027-01-13T03:59"), c))
+        val day = a.toLocalDate()
+        // Geklingelt, danach zeigt Android 10:00 oder nichts mehr
+        assertEquals(Rules.Seen(null, day), Rules.seen(a, t("2027-01-13T10:00"), t("2027-01-13T06:31"), c))
+        assertEquals(Rules.Seen(null, day), Rules.seen(a, null, t("2027-01-13T06:31"), c))
+        // Schon am nächsten Tag ein weiterer früher Wecker
+        assertEquals(Rules.Seen(t("2027-01-14T06:30"), day), Rules.seen(a, t("2027-01-14T06:30"), t("2027-01-13T06:31"), c))
+        // Am Vorabend gelöscht: zählt nicht. Am Morgen kurz vorher ausgeschaltet: zählt
+        assertEquals(Rules.Seen(null, null), Rules.seen(a, null, t("2027-01-12T23:00"), c))
+        assertEquals(Rules.Seen(null, day), Rules.seen(a, null, t("2027-01-13T06:20"), c))
+        // Ein früherer Timer verdeckt ihn nur
+        assertEquals(Rules.Seen(a, null), Rules.seen(a, t("2027-01-12T23:30"), t("2027-01-12T23:00"), c))
+    }
+
+    @Test fun clockAfterReboot() {
+        val h = 3600_000L
+        assertEquals(1000 * h, Mono.resolve(999 * h, 1000 * h, listOf(0L, 0L)))
+        // 3 Stunden vorgestellt und noch immer so
+        assertEquals(1000 * h, Mono.resolve(1000 * h - 5000, 1003 * h, listOf(3 * h, 0L)))
+        // Vorgestellt, nach dem Neustart aber wieder richtig
+        assertEquals(1000 * h, Mono.resolve(1000 * h - 5000, 1000 * h, listOf(3 * h, 0L)))
+        // Zurückgestellt, dann wieder richtig
+        assertEquals(1000 * h, Mono.resolve(1000 * h - 5000, 1000 * h, listOf(-5 * h, 0L)))
+    }
+
+    @Test fun threeSecondsBetweenTaps() {
+        val g = Gate()
+        assertTrue(g.pass(10_000)); assertFalse(g.pass(10_300)); assertFalse(g.pass(12_900)); assertFalse(g.pass(13_100))
+        assertTrue(g.pass(14_200))
+        // Handys bleiben aneinander liegen: kein zweiter Tipp
+        var t = 14_200L; repeat(20) { t += 500; assertFalse(g.pass(t)) }
+        assertTrue(g.pass(t + 1000))
+    }
+
+    @Test fun minutesRoundUp() {
+        assertEquals("20 Minuten", Rules.minutes(1_200_000)); assertEquals("15 Minuten", Rules.minutes(899_000))
+        assertEquals("1 Minute", Rules.minutes(500)); assertTrue(Rules.loosens(c, "wait", "10") { Cat.OTHER }); assertTrue(Rules.loosens(c, "cap", "700") { Cat.OTHER })
+        assertTrue(Rules.loosens(c, "free", "600") { Cat.OTHER }); assertFalse(Rules.loosens(c, "unlock", "10") { Cat.OTHER })
     }
 
     @Test fun bolt() {

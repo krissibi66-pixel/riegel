@@ -31,13 +31,11 @@ abstract class NfcScreen : Screen(), NfcAdapter.ReaderCallback {
             if (isFinishing || isDestroyed) return@runOnUiThread
             // Aneinanderliegende Handys melden sich mehrmals: nur einmal zählen
             val t = SystemClock.elapsedRealtime()
-            if (t - lastAny < 3000) return@runOnUiThread
             if (k == null) {
                 if (t - last > 3000) toast("Kein Schlüssel erkannt. Auf dem anderen Handy muss Riegel als Schlüssel offen sein.")
                 last = t
             } else {
-                lastAny = t
-                onKey(k)
+                if (gate.pass(t)) onKey(k)
             }
         }
     }
@@ -57,5 +55,5 @@ abstract class NfcScreen : Screen(), NfcAdapter.ReaderCallback {
         }
     }
 
-    companion object { private var lastAny = 0L }
+    companion object { val gate = Gate() }
 }

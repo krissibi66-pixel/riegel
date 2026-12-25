@@ -53,11 +53,11 @@ class E2E {
         target = listOf("com.google.android.youtube", "com.android.chrome", "com.google.android.apps.photos", "com.android.camera2")
             .first { pm.getLaunchIntentForPackage(it) != null }
         home()
-        Engine.offsetMs = 0
+        Engine.offsetMs = 0; Mono.wallShift = 0
         cancelAlarm()
         Store(c).apply {
             clear(); put("role", "lock"); addKey(key); put("ready", true)
-            put("secret", "ab".repeat(32))
+            put("secret", "ab".repeat(32)); put("since", 1L)
             put("lastNight", "2027-01-11")
             put("cfg", Apps.suggestOpen(c))
         }
@@ -101,15 +101,92 @@ class E2E {
         assertEquals("2027-01-12T22:00", Engine.state(c).start.toString())
     }
 
-    @Test fun c_schluesselInDerNacht() {
-        at("2027-01-13T00:30")
+    @Test fun c_guthaben() {
+        at("2027-01-13T00:30:00")
         assertEquals(Tap.UNKNOWN, Engine.tap(c, Key("nfc", "fremd")))
-        assertEquals(Tap.TEMP, Engine.tap(c, key))
+        assertEquals(Tap.OPEN, Engine.tap(c, key)); assertEquals("Offen, noch 20 Minuten", Engine.say(c, Tap.OPEN))
         assertFalse(Engine.state(c).locked); assertFalse(Engine.state(c).editable)
-        at("2027-01-13T00:49:30"); assertFalse(Engine.state(c).locked)
-        at("2027-01-13T00:50:30"); assertTrue(Engine.state(c).locked)
+        at("2027-01-13T00:35:00")
+        assertEquals(Tap.CLOSED, Engine.tap(c, key)); assertEquals("Zu, 15 Minuten übrig", Engine.say(c, Tap.CLOSED))
+        assertTrue(Engine.state(c).locked)
+        at("2027-01-13T03:00:00"); assertEquals("Rest bleibt", 15, Rules.mins(Engine.state(c).left))
+        assertEquals(Tap.OPEN, Engine.tap(c, key))
+        at("2027-01-13T03:14:30"); assertFalse(Engine.state(c).locked)
+        at("2027-01-13T03:15:10"); assertTrue(Engine.state(c).locked)
         assertEquals(Tap.USED, Engine.tap(c, key))
-        at("2027-01-14T00:30"); assertEquals(Tap.TEMP, Engine.tap(c, key))
+        at("2027-01-13T07:00:05"); Engine.state(c); assertEquals("bricht die Serie nicht", 1L, Store(c).long("streak"))
+        at("2027-01-14T00:30:00"); assertEquals("neue Nacht", 20, Rules.mins(Engine.state(c).left))
+        // Über 07:00 hinaus verfällt der Rest
+        at("2027-01-14T06:55:00"); assertEquals(Tap.OPEN, Engine.tap(c, key))
+        at("2027-01-14T07:00:10"); assertEquals(0L, Engine.state(c).openLeft); assertTrue(Engine.state(c).hold)
+    }
+
+    private fun morningWith(alarm: String?, next: String?): Boolean {
+        Store(c).put("nights", "{}"); Store(c).put("early", ""); Store(c).put("hold", "")
+        cancelAlarm(); at("2027-01-12T20:00")
+        if (alarm != null) { setAlarm("2027-01-13T$alarm"); Engine.state(c) }
+        at("2027-01-13T02:00"); Engine.state(c)
+        // Der Wecker hat geklingelt: Android kennt nur noch den nächsten
+        if (alarm != null && alarm < "07:00") { at("2027-01-13T$alarm:30"); cancelAlarm(); if (next != null) setAlarm(next); Engine.state(c) }
+        at("2027-01-13T07:00:05")
+        return Engine.state(c).locked
+    }
+
+    @Test fun k_freierTag() {
+        assertFalse("06:30: offen um 07:00", morningWith("06:30", null))
+        assertFalse("06:30, danach 10:00", morningWith("06:30", "2027-01-13T10:00"))
+        assertFalse("07:45: offen um 07:00", morningWith("07:45", null))
+        // Wecker nachträglich löschen sperrt nicht wieder
+        cancelAlarm(); SystemClock.sleep(400); at("2027-01-13T07:10"); assertFalse(Engine.state(c).locked)
+        assertTrue("10:00: freier Tag", morningWith("10:00", null))
+        assertTrue("kein Wecker: freier Tag", morningWith(null, null))
+        assertFalse(Engine.edit(c, mapOf("wait" to "5")))
+        at("2027-01-13T12:59"); assertTrue(Engine.state(c).locked)
+        at("2027-01-13T13:00:05"); assertFalse("von selbst offen", Engine.state(c).locked)
+        Store(c).put("travel", true); assertFalse("unterwegs", morningWith(null, null)); Store(c).put("travel", false)
+    }
+
+    @Test fun l_timerAmMorgen() {
+        assertTrue(morningWith(null, null))
+        shot("30_frei")
+        open(MainActivity::class.java); shot("31_start_frei")
+        at("2027-01-13T09:00:00")
+        assertEquals(Tap.TIMER, Engine.tap(c, key))
+        at("2027-01-13T09:12:30"); assertEquals(Tap.EARLY, Engine.tap(c, key)); assertEquals("Noch 8 Minuten", Engine.say(c, Tap.EARLY))
+        assertEquals(Tap.EARLY, Engine.tap(c, key))
+        open(MainActivity::class.java); shot("32_start_timer")
+        // Uhr vor und zurück: Restzeit bleibt
+        val before = Engine.state(c).waitLeft!!
+        for (x in listOf(2, -9, 30, 0)) {
+            Mono.wallShift = x * 3600_000L; Engine.changed(c)
+            assertEquals("Uhr $x h", before.toDouble(), Engine.state(c).waitLeft!!.toDouble(), 4000.0)
+        }
+        // Neustart mit verstellter und mit wieder richtiger Uhr
+        Mono.wallShift = 5 * 3600_000L; Engine.state(c); Mono.bootShift++
+        assertEquals("Neustart, Uhr falsch", before.toDouble(), Engine.state(c).waitLeft!!.toDouble(), 4000.0)
+        Mono.bootShift++; Mono.wallShift = 0
+        assertEquals("Neustart, Uhr richtig", before.toDouble(), Engine.state(c).waitLeft!!.toDouble(), 4000.0)
+        at("2027-01-13T09:19:30"); assertEquals(Tap.EARLY, Engine.tap(c, key))
+        at("2027-01-13T09:20:05"); assertEquals(0L, Engine.state(c).waitLeft); assertTrue(Engine.state(c).locked)
+        open(MainActivity::class.java); shot("33_start_bereit")
+        assertEquals(Tap.FREE, Engine.tap(c, key)); assertFalse(Engine.state(c).locked)
+        at("2027-01-13T23:59:00"); assertFalse(Engine.state(c).locked)
+        at("2027-01-14T00:00:05"); assertTrue(Engine.state(c).locked)
+    }
+
+    @Test fun m_anzeige() {
+        at("2027-01-13T00:30:00")
+        launch(target); until("Sperrbildschirm") { "BlockedActivity" in top() }
+        // Tipp aus einer anderen App: ohne echten Tag schliesst sich das Fenster von selbst
+        Engine.tap(c, key); SystemClock.sleep(800)
+        assertTrue("Restzeit als Benachrichtigung", "Offen, Guthaben" in sh("dumpsys notification --noredact"))
+        launch(target); until("App offen") { "Blocked" !in top() && ("GrantPermissions" in top() || target in top()) }
+        at("2027-01-13T00:49:15"); Engine.changed(c); SystemClock.sleep(800)
+        assertTrue("Hinweis 1 Minute vorher", "Noch 1 Minute" in sh("dumpsys notification --noredact"))
+        at("2027-01-13T00:49:56")
+        until("geht von selbst zu") { "BlockedActivity" in top() }
+        SystemClock.sleep(1500); shot("34_guthaben_leer")
+        assertFalse("Offen, Guthaben" in sh("dumpsys notification --noredact").substringBefore("mArchive"))
     }
 
     @Test fun d_vonHand() {
@@ -246,6 +323,7 @@ class E2E {
         Store(c).put("nights", "{}"); Store(c).put("lastNight", "")
         Engine.offsetMs = 0
         assertTrue("Ortszeit ist nachts: ${Engine.now()}", Engine.state(c).auto)
+        Store(c).put("since", 1L)
         File(c.filesDir, "ziel.txt").writeText(target)
     }
 }
