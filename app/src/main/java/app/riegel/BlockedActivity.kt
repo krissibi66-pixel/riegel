@@ -20,6 +20,7 @@ class BlockedActivity : NfcScreen() {
 
     override fun onResume() {
         super.onResume()
+        BlockerService.covered()
         render()
     }
 

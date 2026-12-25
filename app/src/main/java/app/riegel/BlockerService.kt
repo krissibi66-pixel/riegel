@@ -85,7 +85,8 @@ class BlockerService : AccessibilityService() {
             if (pkg == packageName || !Apps.blocksNow(this@BlockerService, pkg, cls, Engine.state(this@BlockerService))) return
             if (tries++ == 1) performGlobalAction(GLOBAL_ACTION_HOME)
             val hit = pkg
-            h.postDelayed({ cover(hit) }, 400)
+            // Nur wenn dieselbe App noch vorne ist: nie über das Telefon legen
+            h.postDelayed({ if (pkg == hit && Apps.blocksNow(this@BlockerService, pkg, cls, Engine.state(this@BlockerService))) cover(hit) }, 400)
             if (tries < 4) h.postDelayed(this, 1700)
         }
     }
@@ -105,6 +106,8 @@ class BlockerService : AccessibilityService() {
 
     companion object {
         @Volatile private var self: BlockerService? = null
+        /** Der Sperrbildschirm ist da: keine weiteren Versuche. */
+        fun covered() { self?.let { s -> s.pkg = s.packageName; s.h.removeCallbacks(s.verify) } }
         fun poke() { self?.let { s -> s.h.post { s.check() } } }
         val running get() = self != null
     }

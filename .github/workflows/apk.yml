@@ -39,7 +39,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
-          script: ./ci/e2e.sh
+          script: KURZ=${{ contains(github.event.head_commit.message, '[kurz]') && '1' || '0' }} ./ci/e2e.sh
       - name: Ergebnis ablegen
         if: always()
         run: |

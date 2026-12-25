@@ -295,6 +295,19 @@ class E2E {
         assertTrue("20 Minuten offen: ${top()}", target in top() || "GrantPermissions" in top())
     }
 
+    /** Telefon und Notruf müssen immer gehen, auch direkt nach dem Sperrbildschirm und zu jedem Zeitpunkt. */
+    @Test fun n_telefonImmer() {
+        at("2027-01-13T00:30:00")
+        val before = listOf("monkey -p $target -c android.intent.category.LAUNCHER 1", "am start -a android.settings.SETTINGS", "am start -a android.intent.action.DELETE -d package:app.riegel")
+        val calls = listOf("am start -a android.intent.action.DIAL", "am start -a com.android.phone.EmergencyDialer.DIAL")
+        for (call in calls) for (b in before) for (wait in listOf(0L, 400L, 900L, 1500L)) {
+            sh(b); SystemClock.sleep(600 + wait)
+            sh("$call -f 0x10000000")
+            until("Telefon vorne") { "dialer" in top().lowercase() || "com.android.phone" in top() }
+            repeat(8) { SystemClock.sleep(500); assertFalse("$call nach $b, $wait ms: ${top()}", "BlockedActivity" in top()) }
+        }
+    }
+
     @Test fun i_bilder() {
         Store(c).put("streak", 12L); Store(c).put("best", 19L)
         Store(c).put("cfg", Apps.suggestOpen(c) + mapOf("note" to target))

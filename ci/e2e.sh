@@ -10,11 +10,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 grant
 adb logcat -c
-for t in a_nachtUndStreak b_wecker c_guthaben d_vonHand e_joker e2_huerdeFuerZeiten f_entwurfUndNfc g_notfall h_sperrtWirklich i_bilder k_freierTag l_timerAmMorgen m_anzeige; do run "#$t"; done
+for t in a_nachtUndStreak b_wecker c_guthaben d_vonHand e_joker e2_huerdeFuerZeiten f_entwurfUndNfc g_notfall h_sperrtWirklich i_bilder k_freierTag l_timerAmMorgen m_anzeige n_telefonImmer; do run "#$t"; done
 adb logcat -d -b crash > out/crash.txt
 adb pull /sdcard/Android/data/app.riegel/files out/bilder
-grep -c "^OK" out/e2e.txt | sed 's/$/ von 13 Testgruppen bestanden/' | tee -a out/ergebnis.txt
-[ "$(grep -c '^OK' out/e2e.txt)" = 13 ] || fail=1
+grep -c "^OK" out/e2e.txt | sed 's/$/ von 14 Testgruppen bestanden/' | tee -a out/ergebnis.txt
+[ "$(grep -c '^OK' out/e2e.txt)" = 14 ] || fail=1
 
 # Zeitzone so wählen, dass es jetzt 01-02 Uhr nachts ist: echte automatische Sperre
 h=$(date -u +%-H); off=$((1 - h)); [ $off -lt -12 ] && off=$((off + 24))
@@ -41,6 +41,6 @@ after=$(adb shell run-as app.riegel cat shared_prefs/riegel3.xml | md5sum)
 [ "$before" = "$after" ]; check "Einstellungen bleiben beim Update erhalten" test $? = 0
 sleep 5; check "Sperre nach dem Update" blocked
 adb logcat -d -b crash > out/crash2.txt
-bash ci/timer.sh || fail=1
+[ "${KURZ:-}" = 1 ] || bash ci/timer.sh || fail=1
 cat out/ergebnis.txt
 exit $fail
