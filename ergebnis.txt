@@ -1,0 +1,5 @@
+14 von 14 Testgruppen bestanden
+OK   Automatische Sperre mit echter Uhr
+OK   Sperre nach Neustart
+OK   Einstellungen bleiben beim Update erhalten
+OK   Sperre nach dem Update
