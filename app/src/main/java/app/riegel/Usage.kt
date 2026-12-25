@@ -47,6 +47,23 @@ object Usage {
         return sum.filterKeys { it != c.packageName && c.packageManager.getLaunchIntentForPackage(it) != null && !isHome(c, it) }
     }
 
+    /** Welche fremde App war zuletzt wirklich vorne? null, wenn unbekannt. */
+    fun front(c: Context): String? = try {
+        if (!allowed(c)) null else {
+            val t = System.currentTimeMillis()
+            val ev = (c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager).queryEvents(t - 60_000L, t + 1000L)
+            val e = UsageEvents.Event()
+            var last: String? = null
+            while (ev != null && ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.packageName != c.packageName) last = e.packageName
+            }
+            last
+        }
+    } catch (e: Exception) { null }
+
+    fun phoneInFront(c: Context): Boolean = front(c)?.let { Apps.isPhone(c, it) } == true
+
     private fun isHome(c: Context, p: String) = c.packageManager.resolveActivity(
         android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0,
     )?.activityInfo?.packageName == p

@@ -76,6 +76,8 @@ class BlockerService : AccessibilityService() {
         if (!Apps.blocksNow(this, pkg, cls, st)) return
         val t = android.os.SystemClock.elapsedRealtime()
         if (t - lastShown < 1000) return
+        // Eine App kann sich verspätet aus dem Hintergrund melden, während schon das Telefon vorne ist
+        if (Usage.phoneInFront(this)) return
         lastShown = t
         // Der Sperrbildschirm legt sich über die App. Klappt das nicht, geht es zum Startbildschirm.
         cover(pkg)
@@ -92,7 +94,7 @@ class BlockerService : AccessibilityService() {
             if (tries++ == 1) performGlobalAction(GLOBAL_ACTION_HOME)
             val hit = pkg
             // Nur wenn dieselbe App noch vorne ist: nie über das Telefon legen
-            h.postDelayed({ if (pkg == hit && Apps.blocksNow(this@BlockerService, pkg, cls, Engine.state(this@BlockerService))) cover(hit) }, 400)
+            h.postDelayed({ if (pkg == hit && Apps.blocksNow(this@BlockerService, pkg, cls, Engine.state(this@BlockerService)) && !Usage.phoneInFront(this@BlockerService)) cover(hit) }, 400)
             if (tries < 4) h.postDelayed(this, 1700)
         }
     }

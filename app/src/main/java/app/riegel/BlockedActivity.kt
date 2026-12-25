@@ -21,8 +21,11 @@ class BlockedActivity : NfcScreen() {
     override fun onResume() {
         super.onResume()
         live = java.lang.ref.WeakReference(this)
-        if (BlockerService.phoneFirst) { finish(); return }
+        if (BlockerService.phoneFirst || Usage.phoneInFront(this)) { finish(); return }
+        // Dasselbe nochmals, falls sich das Telefon eben erst öffnet
+        for (d in longArrayOf(250, 700, 1500)) h.postDelayed({ if (!isFinishing && Usage.phoneInFront(this)) finish() }, d)
         BlockerService.covered()
+        Sched.next(this)
         render()
     }
 
@@ -95,7 +98,7 @@ class BlockedActivity : NfcScreen() {
     }
     private var shown = ""
     override fun onStart() { super.onStart(); h.postDelayed(tick, 2000) }
-    override fun onStop() { super.onStop(); h.removeCallbacks(tick) }
+    override fun onStop() { super.onStop(); h.removeCallbacksAndMessages(null) }
 
     private fun home() {
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
