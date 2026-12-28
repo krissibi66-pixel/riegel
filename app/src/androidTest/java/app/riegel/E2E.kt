@@ -299,14 +299,25 @@ class E2E {
     @Test fun n_telefonImmer() {
         at("2027-01-13T00:30:00")
         val before = listOf("monkey -p $target -c android.intent.category.LAUNCHER 1", "am start -a android.settings.SETTINGS", "am start -a android.intent.action.DELETE -d package:app.riegel")
+        val bad = ArrayList<String>()
         val calls = listOf("am start -a android.intent.action.DIAL", "am start -a com.android.phone.EmergencyDialer.DIAL")
         for (call in calls) for (b in before) for (wait in listOf(0L, 400L, 900L, 1500L)) {
+            sh("logcat -b events -c")
             sh(b); SystemClock.sleep(600 + wait)
             sh("$call -f 0x10000000")
-            until("Telefon vorne") { "dialer" in top().lowercase() || "com.android.phone" in top() }
+            fun phone() = top().let { "dialer" in it.lowercase() || "com.android.phone" in it }
+            val end = SystemClock.elapsedRealtime() + 8000
+            while (SystemClock.elapsedRealtime() < end && !phone()) SystemClock.sleep(300)
+            var ok = phone()
             SystemClock.sleep(1500)
-            repeat(6) { assertFalse("$call nach $b, $wait ms: ${top()}", "BlockedActivity" in top()); SystemClock.sleep(500) }
+            repeat(6) { if (!phone()) ok = false; SystemClock.sleep(500) }
+            if (!ok) {
+                bad += "$call nach $b, $wait ms: ${top()}"
+                File(c.getExternalFilesDir(null), "telefon${System.currentTimeMillis() % 1000000}.txt").writeText(bad.last() + "\n" +
+                    sh("logcat -d -b events -v time").lines().filter { "wm_" in it }.joinToString("\n"))
+            }
         }
+        assertTrue("${bad.size} von 24: $bad", bad.isEmpty())
     }
 
     @Test fun o_systemdienste() {

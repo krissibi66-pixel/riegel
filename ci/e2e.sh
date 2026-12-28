@@ -10,6 +10,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 grant
 adb logcat -c
+if [ "${TELEFON:-}" = 1 ]; then
+  # Dauertest: Telefon geht immer vor
+  for i in 1 2 3 4 5; do run "#n_telefonImmer"; done
+  adb logcat -d -b crash > out/crash.txt; adb pull /sdcard/Android/data/app.riegel/files out/bilder
+  grep -c "^OK" out/e2e.txt | sed 's/$/ von 5 Durchgängen ohne Fehler/' | tee -a out/ergebnis.txt
+  [ "$(grep -c '^OK' out/e2e.txt)" = 5 ]; exit
+fi
 for t in a_nachtUndStreak b_wecker c_guthaben d_vonHand e_joker e2_huerdeFuerZeiten f_entwurfUndNfc g_notfall h_sperrtWirklich i_bilder k_freierTag l_timerAmMorgen m_anzeige n_telefonImmer o_systemdienste; do run "#$t"; done
 adb logcat -d -b crash > out/crash.txt
 adb pull /sdcard/Android/data/app.riegel/files out/bilder
