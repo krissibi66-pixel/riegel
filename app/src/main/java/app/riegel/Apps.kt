@@ -85,12 +85,9 @@ object Apps {
         "com.android.permissioncontroller", "com.google.android.permissioncontroller", "com.android.vending",
         "com.samsung.accessibility", "com.miui.securitycenter")
 
-    fun isKeyboard(c: Context, pkg: String): Boolean {
-        val ime = Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-        if (ime != null && ime.startsWith("$pkg/")) return true
-        val all = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_INPUT_METHODS) ?: return false
-        return all.split(':').any { it.startsWith("$pkg/") }
-    }
+    /** Die gewählte Tastatur. Fenster anderer Tastaturen fängt isScreen ab. */
+    fun isKeyboard(c: Context, pkg: String): Boolean = Settings.Secure
+        .getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$pkg/") == true
 
     private fun iconIntent() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 
