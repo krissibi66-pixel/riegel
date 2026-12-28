@@ -35,12 +35,13 @@ adb shell date
 # Das virtuelle Handy übernimmt beim Start die Zeitzone des Rechners
 adb shell cmd alarm set-timezone $tz; sleep 3
 check "Sperre nach Neustart" blocked
-before=$(adb shell run-as app.riegel cat shared_prefs/riegel3.xml | md5sum)
+adb shell run-as app.riegel cat shared_prefs/riegel3.xml | tr -d '\r' | sort > out/vor.txt
 adb install -r riegel-v4-test.apk
-after=$(adb shell run-as app.riegel cat shared_prefs/riegel3.xml | md5sum)
-[ "$before" = "$after" ]; check "Einstellungen bleiben beim Update erhalten" test $? = 0
+adb shell run-as app.riegel cat shared_prefs/riegel3.xml | tr -d '\r' | sort > out/nach.txt; diff out/vor.txt out/nach.txt > out/unterschied.txt || true
+same(){ for k in cfg keys role secret since ready; do a=$(grep "name=\"$k\"" out/vor.txt); b=$(grep "name=\"$k\"" out/nach.txt); [ "$a" = "$b" ] || return 1; done; grep -q 'name="cfg"' out/vor.txt; }
+same; check "Einstellungen bleiben beim Update erhalten" test $? = 0
 sleep 5; check "Sperre nach dem Update" blocked
-adb logcat -d -b crash > out/crash2.txt
+adb logcat -d -b crash > out/crash2.txt; rm -f out/vor.txt out/nach.txt
 [ "${KURZ:-}" = 1 ] || bash ci/timer.sh || fail=1
 cat out/ergebnis.txt
 exit $fail

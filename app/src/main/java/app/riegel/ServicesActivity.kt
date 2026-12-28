@@ -2,7 +2,18 @@ package app.riegel
 
 /** Gemeldete Einträge vom Sperrbildschirm und Dienste, die ältere Versionen mitgesperrt haben. */
 class ServicesActivity : Screen() {
-    override fun onResume() { super.onResume(); render() }
+    /** Dienste mit Name und Paket. Null, solange noch gesucht wird. */
+    private var old: List<Pair<String, String>>? = null
+
+    override fun onResume() {
+        super.onResume()
+        render()
+        // Alle installierten Pakete durchsehen dauert: nicht im Vordergrund
+        Thread {
+            val found = Apps.wronglyBlocked(this).map { Apps.label(this, it) to it }
+            runOnUiThread { if (!isDestroyed) { old = found; render() } }
+        }.start()
+    }
 
     private fun render() {
         val s = Store(this)
@@ -27,12 +38,13 @@ class ServicesActivity : Screen() {
         if (Engine.draft(this).isNotEmpty()) p.put(button("Mit dem Schlüssel bestätigen") { AuthActivity.start(this, AuthActivity.REVIEW) }, 14)
         if (!can) p.put(txt("Während der Sperre nur lesbar.", 14f, P.dim), 12)
 
-        val old = Apps.wronglyBlocked(this)
+        val old = old
         p.put(section("Bisher fälschlich gesperrt"), 32)
-        if (old.isEmpty()) p.put(txt("Keine gefunden.", 16f, P.soft), 10)
+        if (old == null) p.put(txt("Suche läuft.", 16f, P.soft), 10)
+        else if (old.isEmpty()) p.put(txt("Keine gefunden.", 16f, P.soft), 10)
         else {
             p.put(txt("Ohne eigenes App-Symbol. Seit Version 3.3 immer offen.", 15f, P.soft), 10)
-            p.put(group(*old.map { k -> item(Apps.label(this, k), "Offen") { info(k) } }.toTypedArray()), 12)
+            p.put(group(*old.map { (name, pkg) -> item(name, "Offen") { info(pkg) } }.toTypedArray()), 12)
         }
 
         p.put(section("Bleibt während der Sperre zu"), 32)

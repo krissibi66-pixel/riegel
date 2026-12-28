@@ -316,7 +316,8 @@ class E2E {
         val st = Engine.state(c); assertTrue(st.locked)
         assertFalse(Apps.hasIcon(c, svc)); assertFalse(Apps.blocksNow(c, svc, "app.riegel.InfoOnly", st))
         assertTrue(svc in Apps.wronglyBlocked(c))
-        println("FRUEHER GESPERRT: " + Apps.wronglyBlocked(c))
+        val t0 = SystemClock.elapsedRealtime(); val w = Apps.wronglyBlocked(c)
+        File(c.getExternalFilesDir(null), "frueher.png").writeText("${SystemClock.elapsedRealtime() - t0} ms\n" + w.joinToString("\n") { it + " | " + Apps.label(c, it) })
         // Was in der Liste steht und gesperrt ist, wird gesperrt, auch vorinstalliert. Alles andere mit Symbolfrage nicht.
         val cfg = Engine.active(c)
         Apps.list(c).forEach { assertEquals(it.pkg, Rules.isBlocked(cfg, it.pkg, it.auto), Apps.blocksNow(c, it.pkg, "x", st)) }
@@ -351,10 +352,11 @@ class E2E {
         SystemClock.sleep(1500)
         launch(target); until("Melden gibt nichts frei") { "BlockedActivity" in top() }
         assertFalse(Engine.edit(c, mapOf("app.$target" to "open")))
-        open(ServicesActivity::class.java); shot("40_dienste_nachts")
+        home(); SystemClock.sleep(6000)
+        open(ServicesActivity::class.java); SystemClock.sleep(6000); shot("40_dienste_nachts")
         // Am Tag freigeben: Entwurf, Schlüssel, gilt ab dem nächsten Morgen
         at("2027-01-13T18:00:00"); assertTrue(Engine.edit(c, mapOf("app.$target" to "open")))
-        open(ServicesActivity::class.java); shot("41_dienste_tag")
+        open(ServicesActivity::class.java); SystemClock.sleep(6000); shot("41_dienste_tag")
         assertTrue(Engine.confirm(c)); assertEquals(setOf("app.$target"), Engine.pending(c).keys)
         home()
     }
