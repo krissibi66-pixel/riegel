@@ -75,8 +75,7 @@ object Apps {
     fun fixedOpen(c: Context, pkg: String): Boolean {
         if (pkg == c.packageName || pkg == "android" || pkg == "com.android.systemui") return true
         if (isPhone(c, pkg)) return true
-        val ime = Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-        if (ime != null && ime.startsWith("$pkg/")) return true
+        if (isKeyboard(c, pkg)) return true
         val home = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
         return pkg == home?.activityInfo?.packageName
     }
@@ -86,6 +85,37 @@ object Apps {
         "com.android.permissioncontroller", "com.google.android.permissioncontroller", "com.android.vending",
         "com.samsung.accessibility", "com.miui.securitycenter")
 
+    fun isKeyboard(c: Context, pkg: String): Boolean {
+        val ime = Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        if (ime != null && ime.startsWith("$pkg/")) return true
+        val all = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_INPUT_METHODS) ?: return false
+        return all.split(':').any { it.startsWith("$pkg/") }
+    }
+
+    private fun iconIntent() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+    /**
+     * Nur was ein Symbol in der App-Übersicht hat, ist eine App. Genau diese stehen auch in der Liste.
+     * getLaunchIntentForPackage taugt dafür nicht: Es findet auch Dienste, die nur eine Info-Seite haben.
+     */
+    fun hasIcon(c: Context, pkg: String): Boolean =
+        c.packageManager.queryIntentActivities(iconIntent().setPackage(pkg), 0).isNotEmpty()
+
+    /** Gehört das Fenster zu einem richtigen Bildschirm der App? Overlays und Blasen tun das nicht. */
+    fun isScreen(c: Context, pkg: String, cls: String): Boolean = try {
+        c.packageManager.getActivityInfo(android.content.ComponentName(pkg, cls), 0)
+        true
+    } catch (e: Exception) { false }
+
+    /** Dienste ohne Symbol, die Riegel bis Version 3.2 mitgesperrt hat. */
+    fun wronglyBlocked(c: Context): List<String> {
+        val cfg = Engine.active(c)
+        return c.packageManager.getInstalledApplications(0).map { it.packageName }
+            .filter { it !in guarded && !fixedOpen(c, it) && !hasIcon(c, it) }
+            .filter { c.packageManager.getLaunchIntentForPackage(it) != null && Rules.isBlocked(cfg, it, autoCat(c, it)) }
+            .sortedBy { label(c, it).lowercase() }
+    }
+
     fun blocksNow(c: Context, pkg: String, cls: String, st: St): Boolean {
         if (!st.locked || fixedOpen(c, pkg)) return false
         val cfg = Engine.active(c)
@@ -94,13 +124,13 @@ object Apps {
             // Die kleinen Schalter-Fenster und Berechtigungsfragen offener Apps bleiben erlaubt
             return !cls.contains("Panel") && !cls.contains("GrantPermissions")
         }
-        if (c.packageManager.getLaunchIntentForPackage(pkg) == null) return false
+        if (!hasIcon(c, pkg)) return false
         return Rules.isBlocked(cfg, pkg, autoCat(c, pkg))
     }
 
     fun list(c: Context): List<AppInfo> {
         val pm = c.packageManager
-        return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        return pm.queryIntentActivities(iconIntent(), 0)
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName !in guarded && !fixedOpen(c, it.activityInfo.packageName) }
             .map { AppInfo(it.activityInfo.packageName, it.loadLabel(pm).toString(), autoCat(c, it.activityInfo.packageName)) }

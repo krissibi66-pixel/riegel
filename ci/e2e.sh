@@ -10,11 +10,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 grant
 adb logcat -c
-for t in a_nachtUndStreak b_wecker c_guthaben d_vonHand e_joker e2_huerdeFuerZeiten f_entwurfUndNfc g_notfall h_sperrtWirklich i_bilder k_freierTag l_timerAmMorgen m_anzeige n_telefonImmer; do run "#$t"; done
+for t in a_nachtUndStreak b_wecker c_guthaben d_vonHand e_joker e2_huerdeFuerZeiten f_entwurfUndNfc g_notfall h_sperrtWirklich i_bilder k_freierTag l_timerAmMorgen m_anzeige n_telefonImmer o_systemdienste; do run "#$t"; done
 adb logcat -d -b crash > out/crash.txt
 adb pull /sdcard/Android/data/app.riegel/files out/bilder
-grep -c "^OK" out/e2e.txt | sed 's/$/ von 14 Testgruppen bestanden/' | tee -a out/ergebnis.txt
-[ "$(grep -c '^OK' out/e2e.txt)" = 14 ] || fail=1
+grep -c "^OK" out/e2e.txt | sed 's/$/ von 15 Testgruppen bestanden/' | tee -a out/ergebnis.txt
+[ "$(grep -c '^OK' out/e2e.txt)" = 15 ] || fail=1
 
 # Zeitzone so wählen, dass es jetzt 01-02 Uhr nachts ist: echte automatische Sperre
 h=$(date -u +%-H); off=$((1 - h)); [ $off -lt -12 ] && off=$((off + 24))

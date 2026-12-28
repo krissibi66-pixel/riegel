@@ -385,6 +385,7 @@ class MainActivity : NfcScreen() {
         p.put(section("Hilfe"), 28)
         p.put(group(
             item("Etwas stimmt nicht") { startActivity(Intent(this, EmergencyActivity::class.java)) },
+            item("Systemdienste", s.map("reported").size.let { if (it == 0) "" else "$it gemeldet" }) { startActivity(Intent(this, ServicesActivity::class.java)) },
             item("Neuer Notfallschlüssel", enabled = ok) { AuthActivity.start(this, AuthActivity.SECRET) },
             item("Letzter Ausweg") { startActivity(Intent(this, RemoveActivity::class.java)) },
             item("Dieses Handy als Schlüssel", enabled = ok) { AuthActivity.start(this, AuthActivity.ROLE) },

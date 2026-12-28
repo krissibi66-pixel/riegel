@@ -71,6 +71,7 @@ class BlockedActivity : NfcScreen() {
         }
         foot.addView(link("Etwas stimmt nicht") { startActivity(Intent(this, EmergencyActivity::class.java)) }.apply { gravity = Gravity.CENTER_VERTICAL or Gravity.END; setPadding(dp(12), 0, 0, 0) })
         p.put(foot, 14)
+        p.put(link("Das ist keine App") { report() })
         show(p)
     }
 
@@ -99,6 +100,15 @@ class BlockedActivity : NfcScreen() {
     private var shown = ""
     override fun onStart() { super.onStart(); h.postDelayed(tick, 2000) }
     override fun onStop() { super.onStop(); h.removeCallbacksAndMessages(null) }
+
+    /** Merkt sich nur den Namen. Freigeben geht später in den Einstellungen, mit dem Schlüssel. */
+    private fun report() {
+        val hit = intent.getStringExtra(PKG) ?: return
+        val s = Store(this)
+        s.put("reported", s.map("reported") + (hit to Apps.label(this, hit)))
+        toast("Gemerkt. Du findest es später in den Einstellungen.")
+        home()
+    }
 
     private fun home() {
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

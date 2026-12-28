@@ -52,22 +52,24 @@ class BlockerService : AccessibilityService() {
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         if (e?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val p = e.packageName?.toString() ?: return
-        // Benachrichtigungsleiste und Tastatur liegen nur darüber
-        if (p == "com.android.systemui" || p == "android" || isKeyboard(p)) return
-        // Das Telefon geht vor: ein Sperrbildschirm, der zu spät kommt, verschwindet sofort wieder
-        if (Apps.isPhone(this, p)) {
-            phoneAt = e.eventTime
-            h.removeCallbacks(verify)
-            BlockedActivity.yieldToPhone()
-        } else if (p != packageName) hitAt = e.eventTime
-        pkg = p
-        cls = e.className?.toString() ?: ""
-        check()
+        window(e.packageName?.toString() ?: return, e.className?.toString() ?: "", e.eventTime)
     }
 
-    private fun isKeyboard(p: String): Boolean = android.provider.Settings.Secure
-        .getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$p/") == true
+    internal fun window(p: String, c: String, time: Long) {
+        // Benachrichtigungen und Tastatur liegen nur darüber
+        if (p == "com.android.systemui" || p == "android" || Apps.isKeyboard(this, p)) return
+        // Overlays, Blasen und Hinweise einer App zählen nur, wenn sie wirklich vorne ist
+        if (p != packageName && !Apps.fixedOpen(this, p) && !Apps.isScreen(this, p, c) && Usage.front(this) != p) return
+        // Das Telefon geht vor: ein Sperrbildschirm, der zu spät kommt, verschwindet sofort wieder
+        if (Apps.isPhone(this, p)) {
+            phoneAt = time
+            h.removeCallbacks(verify)
+            BlockedActivity.yieldToPhone()
+        } else if (p != packageName) hitAt = time
+        pkg = p
+        cls = c
+        check()
+    }
 
     private fun check() {
         if (pkg.isEmpty() || pkg == packageName) { Engine.state(this); return }
@@ -122,5 +124,7 @@ class BlockerService : AccessibilityService() {
         fun covered() { self?.let { s -> s.pkg = s.packageName; s.h.removeCallbacks(s.verify) } }
         fun poke() { self?.let { s -> s.h.post { s.check() } } }
         val running get() = self != null
+        /** Nur für Tests. */
+        internal fun feed(p: String, c: String) { self?.let { s -> s.h.post { s.window(p, c, android.os.SystemClock.uptimeMillis()) } } }
     }
 }

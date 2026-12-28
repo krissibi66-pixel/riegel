@@ -309,6 +309,56 @@ class E2E {
         }
     }
 
+    @Test fun o_systemdienste() {
+        val svc = "app.riegel.test"
+        assertNotNull("die alte Regel hätte gesperrt", c.packageManager.getLaunchIntentForPackage(svc))
+        at("2027-01-13T00:30:00")
+        val st = Engine.state(c); assertTrue(st.locked)
+        assertFalse(Apps.hasIcon(c, svc)); assertFalse(Apps.blocksNow(c, svc, "app.riegel.InfoOnly", st))
+        assertTrue(svc in Apps.wronglyBlocked(c))
+        println("FRUEHER GESPERRT: " + Apps.wronglyBlocked(c))
+        // Was in der Liste steht und gesperrt ist, wird gesperrt, auch vorinstalliert. Alles andere mit Symbolfrage nicht.
+        val cfg = Engine.active(c)
+        Apps.list(c).forEach { assertEquals(it.pkg, Rules.isBlocked(cfg, it.pkg, it.auto), Apps.blocksNow(c, it.pkg, "x", st)) }
+        val inList = Apps.list(c).map { it.pkg }.toSet()
+        c.packageManager.getInstalledApplications(0).map { it.packageName }.filter { it !in inList && it !in Apps.guarded }
+            .forEach { assertFalse("$it hat kein Symbol", Apps.blocksNow(c, it, "x", st)) }
+        for (p in listOf("com.android.chrome", "com.google.android.youtube")) if (p in inList) assertTrue(p, Apps.blocksNow(c, p, "x", st))
+
+        // Dienst wirklich öffnen: kein Sperrbildschirm
+        home(); SystemClock.sleep(1500)
+        sh("am start -n $svc/app.riegel.InfoOnly"); SystemClock.sleep(4000)
+        assertTrue("Dienst vorne: ${top()}", "InfoOnly" in top())
+
+        // Overlay, Benachrichtigung und Tastatur
+        home(); SystemClock.sleep(1500)
+        val ime = sh("settings get secure default_input_method").trim().substringBefore('/')
+        for ((p, k) in listOf(target to "android.widget.FrameLayout", target to "android.widget.Toast", target to "",
+            "com.android.systemui" to "android.widget.FrameLayout", ime to "android.inputmethodservice.SoftInputWindow")) {
+            BlockerService.feed(p, k); SystemClock.sleep(2500)
+            assertFalse("$p $k: ${top()}", "BlockedActivity" in top())
+        }
+        sh("cmd statusbar expand-notifications"); SystemClock.sleep(2500); sh("cmd statusbar collapse"); SystemClock.sleep(1500)
+        assertFalse("Benachrichtigungen: ${top()}", "BlockedActivity" in top())
+        home(); SystemClock.sleep(2500); assertFalse("Startbildschirm: ${top()}", "BlockedActivity" in top())
+
+        // Die richtige App bleibt gesperrt, danach melden
+        launch(target); until("App bleibt gesperrt") { "BlockedActivity" in top() }
+        SystemClock.sleep(2500); shot("03_sperrbildschirm")
+        val link = ui.rootInActiveWindow.findAccessibilityNodeInfosByText("Das ist keine App").first()
+        link.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+        until("gemeldet") { target in Store(c).map("reported") }
+        SystemClock.sleep(1500)
+        launch(target); until("Melden gibt nichts frei") { "BlockedActivity" in top() }
+        assertFalse(Engine.edit(c, mapOf("app.$target" to "open")))
+        open(ServicesActivity::class.java); shot("40_dienste_nachts")
+        // Am Tag freigeben: Entwurf, Schlüssel, gilt ab dem nächsten Morgen
+        at("2027-01-13T18:00:00"); assertTrue(Engine.edit(c, mapOf("app.$target" to "open")))
+        open(ServicesActivity::class.java); shot("41_dienste_tag")
+        assertTrue(Engine.confirm(c)); assertEquals(setOf("app.$target"), Engine.pending(c).keys)
+        home()
+    }
+
     @Test fun i_bilder() {
         Store(c).put("streak", 12L); Store(c).put("best", 19L)
         Store(c).put("cfg", Apps.suggestOpen(c) + mapOf("note" to target))
