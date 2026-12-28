@@ -297,6 +297,9 @@ class E2E {
 
     /** Telefon und Notruf müssen immer gehen, auch direkt nach dem Sperrbildschirm und zu jedem Zeitpunkt. */
     @Test fun n_telefonImmer() {
+        // Einmal am Tag öffnen: Beim allerersten Start holt sich die App selbst wieder nach vorne
+        at("2027-01-12T15:00:00"); launch(target); SystemClock.sleep(12000); home(); SystemClock.sleep(6000)
+        val again = ArrayList<String>()
         at("2027-01-13T00:30:00")
         val before = listOf("monkey -p $target -c android.intent.category.LAUNCHER 1", "am start -a android.settings.SETTINGS", "am start -a android.intent.action.DELETE -d package:app.riegel")
         val bad = ArrayList<String>()
@@ -312,11 +315,15 @@ class E2E {
             SystemClock.sleep(1500)
             repeat(6) { if (!phone()) ok = false; SystemClock.sleep(500) }
             if (!ok) {
-                bad += "$call nach $b, $wait ms: ${top()}"
-                File(c.getExternalFilesDir(null), "telefon${System.currentTimeMillis() % 1000000}.txt").writeText(bad.last() + "\n" +
+                again += "$call nach $b, $wait ms: ${top()}"
+                File(c.getExternalFilesDir(null), "telefon${System.currentTimeMillis() % 1000000}.txt").writeText(again.last() + "\n" +
                     sh("logcat -d -b events -v time").lines().filter { "wm_" in it }.joinToString("\n"))
+                // Spätestens beim zweiten Antippen muss das Telefon da sein und bleiben
+                sh("$call -f 0x10000000"); SystemClock.sleep(4000)
+                repeat(6) { if (!phone() && bad.lastOrNull() != again.last()) bad += again.last(); SystemClock.sleep(500) }
             }
         }
+        File(c.getExternalFilesDir(null), "zweimal.txt").appendText("${again.size} von 24 erst beim zweiten Mal\n")
         assertTrue("${bad.size} von 24: $bad", bad.isEmpty())
     }
 

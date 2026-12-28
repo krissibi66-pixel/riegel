@@ -82,10 +82,12 @@ class BlockerService : AccessibilityService() {
         if (Usage.phoneInFront(this)) return
         lastShown = t
         // Der Sperrbildschirm legt sich über die App. Klappt das nicht, geht es zum Startbildschirm.
-        cover(pkg)
+        // Wird die App gerade verlassen, entscheidet erst der zweite Blick eine Sekunde später.
+        val leaving = Usage.leaving(this, pkg)
+        if (!leaving) cover(pkg)
         h.removeCallbacks(verify)
         tries = 0
-        h.postDelayed(verify, 1300)
+        h.postDelayed(verify, if (leaving) 600 else 1300)
     }
 
     private val expire = Runnable { Engine.changed(this) }

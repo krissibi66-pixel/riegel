@@ -62,6 +62,21 @@ object Usage {
         }
     } catch (e: Exception) { null }
 
+    /** Wird diese App gerade verlassen? Dann öffnet sich eben etwas anderes, vielleicht das Telefon. */
+    fun leaving(c: Context, pkg: String): Boolean = try {
+        if (!allowed(c)) false else {
+            val t = System.currentTimeMillis()
+            val ev = (c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager).queryEvents(t - 60_000L, t + 1000L)
+            val e = UsageEvents.Event()
+            var last = 0
+            while (ev != null && ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                if (e.packageName == pkg && (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED || e.eventType == UsageEvents.Event.ACTIVITY_PAUSED)) last = e.eventType
+            }
+            last == UsageEvents.Event.ACTIVITY_PAUSED
+        }
+    } catch (e: Exception) { false }
+
     fun phoneInFront(c: Context): Boolean = front(c)?.let { Apps.isPhone(c, it) } == true
 
     private fun isHome(c: Context, p: String) = c.packageManager.resolveActivity(
