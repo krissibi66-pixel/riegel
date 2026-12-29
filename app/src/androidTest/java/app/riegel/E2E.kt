@@ -428,7 +428,7 @@ class E2E {
         }
         // Timer stellen, wie es der Assistent tut
         home(); SystemClock.sleep(2000); sh(floaty); SystemClock.sleep(3000)
-        sh("am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 300 --ez android.intent.extra.alarm.SKIP_UI true"); SystemClock.sleep(5000)
+        sh("am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 7200 --ez android.intent.extra.alarm.SKIP_UI true"); SystemClock.sleep(5000)
         assertFalse("Timer: ${top()}", "BlockedActivity" in top())
         assertTrue("Timer läuft", "deskclock" in sh("dumpsys alarm").lowercase() || "deskclock" in sh("dumpsys notification").lowercase())
         open(ServicesActivity::class.java); SystemClock.sleep(5000); shot("52_fenster")
