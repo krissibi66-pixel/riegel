@@ -16,4 +16,5 @@ adb shell am start -a android.intent.action.VIEW -d http://localhost:8000/drauss
 adb shell am force-stop com.android.chrome; start 1 --ez splash false; snap i_ohne
 adb logcat -d -b events -v time | grep -E "wm_(on_resume|create_act|set_resumed)"
 adb shell dumpsys usagestats | grep -E "ACTIVITY_RESUMED" | tail -40
-} 2>&1 | tee out/ergebnis.txt; exit 0
+} 2>&1 | tee out/ergebnis.txt
+kill $web; exit 0

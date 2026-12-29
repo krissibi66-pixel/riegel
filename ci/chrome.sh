@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Was macht ein echtes Chrome mit installierten Web-Apps?
 set -u
-(cd ci/web && python3 -m http.server 8000 >/dev/null 2>&1 &)
+python3 -m http.server 8000 --directory ci/web >/dev/null 2>&1 </dev/null &
+web=$!; trap "kill $web 2>/dev/null" EXIT
 adb root; sleep 3; adb wait-for-device; adb reverse tcp:8000 tcp:8000
 adb shell dumpsys package com.android.chrome | grep versionName | head -1
 adb shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run --skip-webapk-verification' > /data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line"
