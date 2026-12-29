@@ -1,0 +1,27 @@
+16 von 16 Testgruppen bestanden
+OK   Automatische Sperre mit echter Uhr
+OK   Sperre nach Neustart
+OK   Einstellungen bleiben beim Update erhalten
+OK   Sperre nach dem Update
+OK   Mit Nutzungszugriff: freigegebene Web-App bleibt offen
+OK   Mit Nutzungszugriff: andere Web-App ist gesperrt
+OK   Mit Nutzungszugriff: normales Chrome ist gesperrt
+OK   Mit Nutzungszugriff: Adresse in Chrome ist gesperrt
+OK   Mit Nutzungszugriff: Web-App nach der Sperre wieder offen, 3 Mal
+OK   Mit Nutzungszugriff: aus der Web-App ins normale Chrome ist gesperrt, 3 Mal
+OK   Mit Nutzungszugriff: Link im gleichen Fenster führt nicht hinaus
+OK   Mit Nutzungszugriff: Link in neuem Fenster führt nicht hinaus
+OK   Mit Nutzungszugriff: Seite auf der eigenen Adresse bleibt offen
+OK   Mit Nutzungszugriff: über die App-Übersicht unklar, darum gesperrt
+OK   Ohne Nutzungszugriff: freigegebene Web-App bleibt offen
+OK   Ohne Nutzungszugriff: andere Web-App ist gesperrt
+OK   Ohne Nutzungszugriff: normales Chrome ist gesperrt
+OK   Ohne Nutzungszugriff: Adresse in Chrome ist gesperrt
+OK   Ohne Nutzungszugriff: Web-App nach der Sperre wieder offen, 3 Mal
+OK   Ohne Nutzungszugriff: aus der Web-App ins normale Chrome ist gesperrt, 3 Mal
+OK   Ohne Nutzungszugriff: Link im gleichen Fenster führt nicht hinaus
+OK   Ohne Nutzungszugriff: Link in neuem Fenster führt nicht hinaus
+OK   Ohne Nutzungszugriff: Seite auf der eigenen Adresse bleibt offen
+OK   Ohne Nutzungszugriff: über die App-Übersicht unklar, darum gesperrt
+OK   Über die App-Übersicht: nur eine Web-App, offen
+OK   Sperrdienst bleibt beim Update von 3.3 eingeschaltet

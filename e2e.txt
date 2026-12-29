@@ -1,0 +1,136 @@
+
+app.riegel.E2E:.
+
+Time: 6.411
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 5.916
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 3.564
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 2.8
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 2.52
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 11.502
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 7.618
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 2.834
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 34.279
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 51.862
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 9.562
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 13.83
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 17.466
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 187.077
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 63.28
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 77.37
+
+OK (1 test)
+
+
+
+app.riegel.E2E:.
+
+Time: 2.135
+
+OK (1 test)
+
+

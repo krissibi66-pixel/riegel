@@ -1,0 +1,4 @@
+     Bound services:{Service[label=Riegel, feedbackType[FEEDBACK_GENERIC], capabilities=1, eventTypes=TYPE_WINDOW_STATE_CHANGED, notificationTimeout=100, requestA11yBtn=false]}
+     Enabled services:{{app.riegel/app.riegel.BlockerService}}
+     Binding services:{}
+     Crashed services:{}

@@ -1,0 +1,4 @@
+name="windows">{"com.android.chrome\/org.chromium.chrome.browser.webapps.SameTaskWebApkActivity":"1798555719454|Offen"
+"com.android.chrome\/org.chromium.chrome.browser.ChromeTabbedActivity":"1798555288882|Gesperrt"
+"org.chromium.webapk.probe2\/org.chromium.webapk.probe.Opaque":"1798555283208|Gesperrt"
+"org.chromium.webapk.probe1\/org.chromium.webapk.probe.Opaque":"1798555264266|Offen"}</string>
