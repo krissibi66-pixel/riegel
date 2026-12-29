@@ -10,3 +10,9 @@ adb shell am set-debug-app --persistent com.android.chrome; adb shell am force-s
 adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS
 adb install -r webprobe/build/outputs/apk/eins/debug/webprobe-eins-debug.apk
 adb install -r webprobe/build/outputs/apk/zwei/debug/webprobe-zwei-debug.apk
+# Öffnet eine Web-App so, wie es ihre Hülle tut: erst die Hülle, dann das Web-App-Fenster von Chrome
+webapp(){
+  [ $1 = 1 ] && u=http://localhost:8000/app/ || u=http://localhost:8000/zwei/
+  adb shell am start -n org.chromium.webapk.probe$1/org.chromium.webapk.probe.Opaque >/dev/null; sleep 1
+  adb shell am start -a android.intent.action.VIEW -d "webapp://webapk-org.chromium.webapk.probe$1" -n com.android.chrome/org.chromium.chrome.browser.webapps.${2:-SameTaskWebApkActivity} --es org.chromium.chrome.browser.webapp_url $u --ei org.chromium.chrome.browser.webapp_source 9 --es org.chromium.chrome.browser.webapk_package_name org.chromium.webapk.probe$1 >/dev/null
+}
