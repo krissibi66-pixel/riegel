@@ -32,7 +32,8 @@ class BlockedActivity : NfcScreen() {
     private fun render() {
         val st = Engine.state(this)
         if (!st.locked) { finish(); return }
-        val app = Apps.label(this, intent.getStringExtra(PKG) ?: packageName)
+        val hit = intent.getStringExtra(PKG) ?: packageName
+        val app = if (hit == Web.OTHER) "Diese Web-App" else Apps.label(this, hit)
         val p = col().apply { setPadding(dp(28), dp(64), dp(28), dp(16)) }
         val top = row()
         bolt = BoltView(this, small = true).apply { progress = 1f }
@@ -55,6 +56,7 @@ class BlockedActivity : NfcScreen() {
             else -> null
         }
         if (more != null) p.put(txt(more, 15f, P.soft), 10)
+        if (hit == Web.OTHER) p.put(txt("Ist sie freigegeben? Dann öffne sie über ihr Symbol.", 15f, P.soft), 10)
         p.gap()
 
         val note = Engine.active(this).s("note")

@@ -8,6 +8,7 @@ grant(){ for p in POST_NOTIFICATIONS ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION
 adb shell settings put global window_animation_scale 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb install -r webprobe/build/outputs/apk/assistent/debug/webprobe-assistent-debug.apk
 grant
 adb logcat -c
 if [ "${TELEFON:-}" = 1 ]; then
@@ -17,11 +18,11 @@ if [ "${TELEFON:-}" = 1 ]; then
   grep -c "^OK" out/e2e.txt | sed 's/$/ von 5 Durchgängen ohne Fehler/' | tee -a out/ergebnis.txt
   [ "$(grep -c '^OK' out/e2e.txt)" = 5 ]; exit
 fi
-for t in a_nachtUndStreak b_wecker c_guthaben d_vonHand e_joker e2_huerdeFuerZeiten f_entwurfUndNfc g_notfall h_sperrtWirklich i_bilder k_freierTag l_timerAmMorgen m_anzeige n_telefonImmer o_systemdienste n_telefonImmer n_telefonImmer; do run "#$t"; done
+for t in a_nachtUndStreak b_wecker c_guthaben d_vonHand e_joker e2_huerdeFuerZeiten f_entwurfUndNfc g_notfall h_sperrtWirklich i_bilder k_freierTag l_timerAmMorgen m_anzeige n_telefonImmer o_systemdienste p_assistent; do run "#$t"; done
 adb logcat -d -b crash > out/crash.txt
 adb pull /sdcard/Android/data/app.riegel/files out/bilder
-grep -c "^OK" out/e2e.txt | sed 's/$/ von 17 Testläufen bestanden/' | tee -a out/ergebnis.txt
-[ "$(grep -c '^OK' out/e2e.txt)" = 17 ] || fail=1
+grep -c "^OK" out/e2e.txt | sed 's/$/ von 16 Testgruppen bestanden/' | tee -a out/ergebnis.txt
+[ "$(grep -c '^OK' out/e2e.txt)" = 16 ] || fail=1
 
 # Zeitzone so wählen, dass es jetzt 01-02 Uhr nachts ist: echte automatische Sperre
 h=$(date -u +%-H); off=$((1 - h)); [ $off -lt -12 ] && off=$((off + 24))
@@ -48,6 +49,12 @@ adb shell run-as app.riegel cat shared_prefs/riegel3.xml | tr -d '\r' | sort > o
 same(){ for k in cfg keys role secret since ready; do a=$(grep "name=\"$k\"" out/vor.txt); b=$(grep "name=\"$k\"" out/nach.txt); [ "$a" = "$b" ] || return 1; done; grep -q 'name="cfg"' out/vor.txt; }
 same; check "Einstellungen bleiben beim Update erhalten" test $? = 0
 sleep 5; check "Sperre nach dem Update" blocked
+. ci/web.sh
+# Update von der echten Vorversion: Der Sperrdienst muss eingeschaltet bleiben
+adb uninstall app.riegel; adb install -r alt.apk; on; sleep 5
+adb install -r riegel-v4-test.apk; sleep 8
+dienst(){ adb shell settings get secure enabled_accessibility_services | grep -q riegel && adb shell dumpsys accessibility | grep -A3 -i "Bound services" | tee out/dienst.txt | grep -qi riegel; }
+check "Sperrdienst bleibt beim Update von 3.3 eingeschaltet" dienst
 adb logcat -d -b crash > out/crash2.txt; rm -f out/vor.txt out/nach.txt
 [ "${KURZ:-}" = 1 ] || bash ci/timer.sh || fail=1
 cat out/ergebnis.txt

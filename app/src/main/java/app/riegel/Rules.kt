@@ -30,7 +30,7 @@ class Cfg(val m: Map<String, String> = emptyMap()) {
         val DEF = mapOf(
             "latest" to "0", "sleep" to "510", "alarmFrom" to "240", "alarmTo" to "780",
             "end" to "420", "unlock" to "20", "jokers" to "2", "jokerUntil" to "1320",
-            "jokerLock" to "90", "free" to "480", "wait" to "20", "cap" to "780", "strict" to "1", "home" to "", "radius" to "300", "note" to "",
+            "jokerLock" to "90", "free" to "480", "wait" to "20", "cap" to "780", "strict" to "1", "home" to "", "radius" to "300", "note" to "", "assist" to "1",
         )
     }
 }
@@ -136,6 +136,7 @@ object Rules {
             key in setOf("latest", "free", "unlock", "jokers", "jokerUntil", "jokerLock", "alarmFrom") -> n(value) > n(old)
             key in setOf("sleep", "wait", "cap", "end", "alarmTo", "radius") -> n(value) < n(old)
             key == "strict" -> value == "0"
+            key == "assist" -> value == "1"
             key == "home" -> old.isNotEmpty()
             else -> true
         }
@@ -143,6 +144,10 @@ object Rules {
 
     fun diff(a: Cfg, b: Cfg): Map<String, String> =
         (a.m.keys + b.m.keys).filter { a.s(it) != b.s(it) }.associateWith { b.s(it) }
+
+    /** Nur der Rechnername aus einer Adresse, ohne «www.». */
+    fun host(url: String): String? = url.trim().lowercase().substringAfter("://").substringBefore('/').substringBefore('?')
+        .removePrefix("www.").takeIf { it.isNotEmpty() && ' ' !in it }
 
     fun hm(min: Int): String {
         val m = Math.floorMod(min, 1440)

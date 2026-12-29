@@ -404,7 +404,48 @@ class E2E {
     }
 
     /** Vorbereitung für Neustart- und Updatetest: echte Uhr, echte Nacht. */
+    @Test fun p_assistent() {
+        val pr = "app.probe.assistent"
+        val robin = "com.google.android.apps.search.assistant.surfaces.voice.robin"
+        val floaty = "am start -f 0x10000000 -n $pr/$robin.ui.floaty.activity.FloatyActivity"
+        Apps.assistants += pr
+        fun covered(what: String) = until(what) { "BlockedActivity" in top() }
+        at("2027-01-13T00:30:00"); assertTrue(Engine.state(c).locked)
+        assertTrue(Rules.isBlocked(Engine.active(c), pr, Apps.autoCat(c, pr)))
+        // Kleines Fenster über dem Sperrbildschirm und über dem Startbildschirm, auch mit Menü darin
+        launch(target); covered("App gesperrt"); SystemClock.sleep(3000)
+        sh(floaty); SystemClock.sleep(6000); assertTrue("Fenster bleibt: ${top()}", "FloatyActivity" in top())
+        home(); SystemClock.sleep(2000)
+        sh(floaty); SystemClock.sleep(12000); assertTrue("Fenster bleibt: ${top()}", "FloatyActivity" in top()); shot("50_assistent")
+        // Ganze App: gesperrt
+        sh("am start -f 0x10000000 -n $pr/$robin.main.MainActivity"); covered("Ganze App gesperrt"); SystemClock.sleep(2500); shot("51_assistent_app")
+        // Link aus der Antwort: gesperrt
+        sh(floaty); SystemClock.sleep(3000)
+        sh("am start -a android.intent.action.VIEW -d https://www.youtube.com/ -f 0x10000000 -p $target"); covered("Link gesperrt"); SystemClock.sleep(2500)
+        if (c.packageManager.getLaunchIntentForPackage("com.android.chrome") != null) {
+            sh(floaty); SystemClock.sleep(3000)
+            sh("am start -a android.intent.action.VIEW -d http://localhost:9/ -f 0x10000000 -p com.android.chrome"); covered("Link in Chrome gesperrt"); SystemClock.sleep(2500)
+        }
+        // Timer stellen, wie es der Assistent tut
+        home(); SystemClock.sleep(2000); sh(floaty); SystemClock.sleep(3000)
+        sh("am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 300 --ez android.intent.extra.alarm.SKIP_UI true"); SystemClock.sleep(5000)
+        assertFalse("Timer: ${top()}", "BlockedActivity" in top())
+        assertTrue("Timer läuft", "deskclock" in sh("dumpsys alarm").lowercase() || "deskclock" in sh("dumpsys notification").lowercase())
+        open(ServicesActivity::class.java); SystemClock.sleep(5000); shot("52_fenster")
+        assertTrue(Seen.list(c).any { "FloatyActivity" in it.first && it.second == "Offen" } && Seen.list(c).any { "robin.main.MainActivity" in it.first && it.second == "Gesperrt" })
+        // Während der Sperre nicht änderbar, verschärfen gilt am Tag sofort, lockern erst ab dem nächsten Morgen
+        assertFalse(Engine.edit(c, mapOf("assist" to "0")))
+        at("2027-01-13T18:00:00"); assertTrue(Engine.edit(c, mapOf("assist" to "0"))); assertEquals("1", Engine.active(c).s("assist"))
+        assertTrue(Engine.confirm(c)); assertEquals("0", Engine.active(c).s("assist"))
+        assertTrue(Engine.edit(c, mapOf("assist" to "1"))); assertTrue(Engine.confirm(c))
+        assertEquals("0", Engine.active(c).s("assist")); assertEquals(setOf("assist"), Engine.pending(c).keys)
+        at("2027-01-14T00:30:00"); home(); SystemClock.sleep(2000)
+        sh(floaty); covered("Schalter aus: auch das kleine Fenster gesperrt")
+        home()
+    }
+
     @Test fun z_vorbereiten() {
+        Store(c).put("cfg", Store(c).map("cfg") + ("app.org.chromium.webapk.probe1" to "open"))
         Store(c).put("nights", "{}"); Store(c).put("lastNight", "")
         Engine.offsetMs = 0
         assertTrue("Ortszeit ist nachts: ${Engine.now()}", Engine.state(c).auto)

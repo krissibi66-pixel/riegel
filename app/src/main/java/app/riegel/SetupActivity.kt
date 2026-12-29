@@ -29,7 +29,7 @@ class SetupActivity : Screen() {
         }
         p.put(txt("Schritt $step von 8", 13f, P.dim))
         when (step) {
-            1 -> perm(p, "Sperrdienst", "Riegel sieht damit, welche App vorne ist. Inhalte liest es nicht.\n\nIst der Schalter grau? Öffne die App-Infos, tippe oben rechts auf die drei Punkte und dann auf «Eingeschränkte Einstellungen zulassen».",
+            1 -> perm(p, "Sperrdienst", "Riegel sieht damit, welche App vorne ist. Gelesen wird nur die Adressleiste von Web-Apps, damit Links nicht ins freie Internet führen. Nichts verlässt das Handy.\n\nIst der Schalter grau? Öffne die App-Infos, tippe oben rechts auf die drei Punkte und dann auf «Eingeschränkte Einstellungen zulassen».",
                 Engine.serviceOn(this), true, "App-Infos öffnen" to { Perm.openApp(this) }) { Perm.openAccessibility(this) }
             2 -> perm(p, "Schlüssel", "Ein NFC-Tag oder ein zweites Handy mit Riegel. Leg ihn später an einen Ort, zu dem du aufstehen musst.",
                 s.keys().isNotEmpty(), true, null) { AuthActivity.start(this, AuthActivity.ADD) }

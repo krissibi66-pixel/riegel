@@ -47,16 +47,36 @@ object Usage {
         return sum.filterKeys { it != c.packageName && c.packageManager.getLaunchIntentForPackage(it) != null && !isHome(c, it) }
     }
 
-    /** Welche fremde App war zuletzt wirklich vorne? null, wenn unbekannt. */
-    fun front(c: Context): String? = try {
+    /** Zuletzt geöffnete Web-App-Hülle. null, wenn danach der Startbildschirm oder die App-Übersicht kam. */
+    fun web(c: Context): String? = try {
         if (!allowed(c)) null else {
             val t = System.currentTimeMillis()
-            val ev = (c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager).queryEvents(t - 60_000L, t + 1000L)
+            val ev = (c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager).queryEvents(t - 12 * 3600_000L, t + 1000L)
+            val home = Apps.homePkg(c)
             val e = UsageEvents.Event()
             var last: String? = null
             while (ev != null && ev.hasNextEvent()) {
                 ev.getNextEvent(e)
-                if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.packageName != c.packageName) last = e.packageName
+                if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+                if (Web.isShell(e.packageName)) last = e.packageName else if (e.packageName == home) last = null
+            }
+            last
+        }
+    } catch (e: Exception) { null }
+
+    /** Welche fremde App war zuletzt wirklich vorne? null, wenn unbekannt. */
+    fun front(c: Context): String? = frontWindow(c)?.first
+
+    /** Dasselbe mit dem Namen des Bildschirms. */
+    fun frontWindow(c: Context): Pair<String, String>? = try {
+        if (!allowed(c)) null else {
+            val t = System.currentTimeMillis()
+            val ev = (c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager).queryEvents(t - 60_000L, t + 1000L)
+            val e = UsageEvents.Event()
+            var last: Pair<String, String>? = null
+            while (ev != null && ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.packageName != c.packageName) last = e.packageName to (e.className ?: "")
             }
             last
         }

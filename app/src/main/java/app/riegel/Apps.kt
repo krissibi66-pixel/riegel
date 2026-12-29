@@ -76,9 +76,18 @@ object Apps {
         if (pkg == c.packageName || pkg == "android" || pkg == "com.android.systemui") return true
         if (isPhone(c, pkg)) return true
         if (isKeyboard(c, pkg)) return true
-        val home = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
-        return pkg == home?.activityInfo?.packageName
+        return pkg == homePkg(c)
     }
+
+    fun homePkg(c: Context): String? = c.packageManager
+        .resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+
+    /** Hier läuft der Sprachassistent. Bei Gemini gehören Fenster und ganze App beide zur Google-App. */
+    internal val assistants = mutableSetOf("com.google.android.googlequicksearchbox")
+
+    /** Das kleine Fenster des Assistenten. Die ganze Gemini-App heisst «…robin.main.MainActivity» und gehört nicht dazu. */
+    fun isAssistWindow(pkg: String, cls: String): Boolean = pkg in assistants &&
+        (cls.contains(".floaty.") || cls.contains("VoiceInteraction") || cls.contains(".handsfree."))
 
     /** Hier könnte man Riegel abschalten oder löschen. */
     val guarded = setOf("com.android.settings", "com.android.packageinstaller", "com.google.android.packageinstaller",
@@ -95,7 +104,7 @@ object Apps {
      * Nur was ein Symbol in der App-Übersicht hat, ist eine App. Genau diese stehen auch in der Liste.
      * getLaunchIntentForPackage taugt dafür nicht: Es findet auch Dienste, die nur eine Info-Seite haben.
      */
-    fun hasIcon(c: Context, pkg: String): Boolean =
+    fun hasIcon(c: Context, pkg: String): Boolean = pkg == Web.OTHER ||
         c.packageManager.queryIntentActivities(iconIntent().setPackage(pkg), 0).isNotEmpty()
 
     /** Gehört das Fenster zu einem richtigen Bildschirm der App? Overlays und Blasen tun das nicht. */
@@ -130,11 +139,15 @@ object Apps {
         return pm.queryIntentActivities(iconIntent(), 0)
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName !in guarded && !fixedOpen(c, it.activityInfo.packageName) }
-            .map { AppInfo(it.activityInfo.packageName, it.loadLabel(pm).toString(), autoCat(c, it.activityInfo.packageName)) }
+            .map {
+                val p = it.activityInfo.packageName
+                AppInfo(p, it.loadLabel(pm).toString() + if (Web.isShell(p)) " (Web-App)" else "", autoCat(c, p))
+            }
+            .let { if (Web.supported(c)) it + AppInfo(Web.OTHER, label(c, Web.OTHER), Cat.OTHER) else it }
             .sortedBy { it.label.lowercase() }
     }
 
-    fun label(c: Context, pkg: String): String = try {
+    fun label(c: Context, pkg: String): String = if (pkg == Web.OTHER) "Andere Web-Apps" else try {
         c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) { pkg }
 
@@ -172,6 +185,7 @@ object Apps {
             k == "jokerUntil" -> "Joker einlösbar bis ${time(v)}."
             k == "jokerLock" -> "Mit Joker zu um ${time(v)}."
             k == "strict" -> if (v == "1") "Android-Einstellungen werden mitgesperrt." else "Android-Einstellungen bleiben offen."
+            k == "assist" -> if (v == "1") "Der Sprachassistent bleibt erreichbar." else "Der Sprachassistent wird mitgesperrt."
             k == "home" -> "Neuer Standort für Zuhause."
             k == "radius" -> "Umkreis von Zuhause: $v m."
             k == "note" -> if (v.isEmpty()) "Keine App für «Frage parken»." else "«Frage parken» öffnet ${label(c, v)}."

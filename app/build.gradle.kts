@@ -11,8 +11,8 @@ android {
         applicationId = "app.riegel"
         minSdk = 26
         targetSdk = 35
-        versionCode = (findProperty("vc") as String?)?.toInt() ?: 6
-        versionName = "3.3"
+        versionCode = (findProperty("vc") as String?)?.toInt() ?: 7
+        versionName = "3.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Ohne Signatur: der Schlüssel liegt nicht in diesem öffentlichen Projekt

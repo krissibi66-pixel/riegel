@@ -21,7 +21,10 @@ class BlockerService : AccessibilityService() {
 
     private val tick = object : Runnable {
         override fun run() {
-            if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) check()
+            if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) {
+                check()
+                if (Web.isWindow(cls)) h.post(watch)
+            }
             h.postDelayed(this, 10_000)
         }
     }
@@ -55,20 +58,67 @@ class BlockerService : AccessibilityService() {
         window(e.packageName?.toString() ?: return, e.className?.toString() ?: "", e.eventTime)
     }
 
-    internal fun window(p: String, c: String, time: Long) {
+    /** Wem das Fenster gehört. Bei Web-Apps ist das der Browser, [pkg] ist dann die Web-App. */
+    private var owner = ""
+    private var lastWeb: String? = null
+    private var outside = 0
+    private var backs = 0
+
+    internal fun window(p: String, c0: String, time: Long) {
         // Benachrichtigungen und Tastatur liegen nur darüber
         if (p == "com.android.systemui" || p == "android" || Apps.isKeyboard(this, p)) return
-        // Overlays, Blasen und Hinweise einer App zählen nur, wenn sie wirklich vorne ist
-        if (p != packageName && !Apps.fixedOpen(this, p) && !Apps.isScreen(this, p, c) && Usage.front(this) != p) return
+        var c = c0
+        // Overlays, Blasen und Hinweise einer App zählen nur, wenn sie wirklich vorne ist. Dann gilt der Bildschirm darunter.
+        if (p != packageName && !Apps.fixedOpen(this, p) && !Apps.isScreen(this, p, c)) {
+            val f = Usage.frontWindow(this)
+            if (f?.first != p) return
+            c = f.second.ifEmpty { c }
+        }
+        if (Web.isLauncher(c)) return
+        if (Web.isShell(p)) lastWeb = p else if (p == Apps.homePkg(this)) lastWeb = null
+        // Das kleine Fenster des Assistenten liegt über der App. Was darunter ist, bleibt gemerkt.
+        if (Apps.isAssistWindow(p, c) && Engine.active(this).s("assist") == "1") { Seen.add(this, p, c, false); return }
         // Das Telefon geht vor: ein Sperrbildschirm, der zu spät kommt, verschwindet sofort wieder
         if (Apps.isPhone(this, p)) {
             phoneAt = time
             h.removeCallbacks(verify)
             BlockedActivity.yieldToPhone()
         } else if (p != packageName) hitAt = time
-        pkg = p
+        val web = Web.isWindow(c)
+        owner = p
+        pkg = if (web) Web.resolve(this, c, lastWeb) else p
         cls = c
+        h.removeCallbacks(watch)
+        outside = 0
+        backs = 0
+        Seen.add(this, p, c, Rules.isBlocked(Engine.active(this), pkg, Apps.autoCat(this, pkg)))
         check()
+        if (web) h.postDelayed(watch, 1000)
+    }
+
+    /** Führt ein Link aus der Web-App hinaus, bleibt der Browser im selben Fenster. Dann geht Riegel einen Schritt zurück. */
+    private val watch = object : Runnable {
+        override fun run() {
+            h.removeCallbacks(this)
+            if (!Web.isWindow(cls) || pkg == packageName) return
+            val me = this@BlockerService
+            if (!Engine.state(me).locked || !Rules.isBlocked(Engine.active(me), owner, Apps.autoCat(me, owner))) return
+            val root = try { rootInActiveWindow } catch (e: Exception) { null }
+            if (root == null || root.packageName?.toString() != owner) { h.postDelayed(this, 1000); return }
+            when (Web.place(me, root, owner, pkg)) {
+                Web.Place.INSIDE -> { outside = 0; backs = 0 }
+                Web.Place.OUTSIDE -> outside += 3
+                Web.Place.UNSURE -> outside += 1
+            }
+            if (outside >= 6) {
+                outside = 0
+                if (backs++ < 3) {
+                    if (backs == 1) android.widget.Toast.makeText(me, "Links nach draussen sind gesperrt.", android.widget.Toast.LENGTH_SHORT).show()
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                } else { cover(owner); return }
+            }
+            h.postDelayed(this, if (outside > 0) 400 else 1000)
+        }
     }
 
     private fun check() {
@@ -83,7 +133,7 @@ class BlockerService : AccessibilityService() {
         lastShown = t
         // Der Sperrbildschirm legt sich über die App. Klappt das nicht, geht es zum Startbildschirm.
         // Wird die App gerade verlassen, entscheidet erst der zweite Blick eine Sekunde später.
-        val leaving = Usage.leaving(this, pkg)
+        val leaving = Usage.leaving(this, owner)
         if (!leaving) cover(pkg)
         h.removeCallbacks(verify)
         tries = 0
@@ -123,7 +173,7 @@ class BlockerService : AccessibilityService() {
         val phoneFirst get() = phoneAt >= hitAt && android.os.SystemClock.uptimeMillis() - phoneAt < 5000
         @Volatile private var self: BlockerService? = null
         /** Der Sperrbildschirm ist da: keine weiteren Versuche. */
-        fun covered() { self?.let { s -> s.pkg = s.packageName; s.h.removeCallbacks(s.verify) } }
+        fun covered() { self?.let { s -> s.pkg = s.packageName; s.cls = ""; s.h.removeCallbacks(s.verify); s.h.removeCallbacks(s.watch) } }
         fun poke() { self?.let { s -> s.h.post { s.check() } } }
         val running get() = self != null
         /** Nur für Tests. */

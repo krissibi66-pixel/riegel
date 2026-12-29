@@ -47,6 +47,18 @@ class ServicesActivity : Screen() {
             p.put(group(*old.map { (name, pkg) -> item(name, "Offen") { info(pkg) } }.toTypedArray()), 12)
         }
 
+        val seen = Seen.list(this)
+        p.put(section("Fenster von Browser und Assistent"), 32)
+        if (seen.isEmpty()) p.put(txt("Noch keine. Öffne eine Web-App oder den Assistenten und komm hierher zurück.", 15f, P.soft), 10)
+        else {
+            p.put(txt("So behandelt Riegel sie während der Sperre. Gemerkt werden nur die Namen.", 15f, P.soft), 10)
+            p.put(group(*seen.map { (k, v) -> item(k.substringAfterLast('.'), v) { info(k.substringBefore('/'), k.substringAfter('/')) } }.toTypedArray()), 12)
+            p.put(link("Namen kopieren") {
+                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Riegel", seen.joinToString("\n") { "${it.first} ${it.second}" }))
+            }, 8)
+        }
+
         p.put(section("Bleibt während der Sperre zu"), 32)
         p.put(txt("Android-Einstellungen, Paket-Installer, Berechtigungen und Play Store. Sonst liesse sich Riegel abschalten oder löschen.", 15f, P.soft), 10)
         show(p)
@@ -56,7 +68,7 @@ class ServicesActivity : Screen() {
         if (pkg in Apps.guarded) c.s("strict") == "1"
         else !Apps.fixedOpen(this, pkg) && Apps.hasIcon(this, pkg) && Rules.isBlocked(c, pkg, Apps.autoCat(this, pkg))
 
-    private fun info(pkg: String) { dialog().setTitle(Apps.label(this, pkg)).setMessage(pkg).setPositiveButton("OK", null).show() }
+    private fun info(pkg: String, more: String = pkg) { dialog().setTitle(Apps.label(this, pkg)).setMessage(more).setPositiveButton("OK", null).show() }
 
     private fun ask(pkg: String, name: String, release: Boolean) {
         val d = dialog().setTitle(name).setMessage(pkg)

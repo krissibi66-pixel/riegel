@@ -367,6 +367,7 @@ class MainActivity : NfcScreen() {
             item("Apps", "${Apps.countBlocked(this, t)} gesperrt") { startActivity(Intent(this, AppsActivity::class.java)) },
             item("Schlüssel", "${s.keys().size}") { startActivity(Intent(this, KeysActivity::class.java)) },
             item("Android-Einstellungen mitsperren", if (t.s("strict") == "1") "Ja" else "Nein", t.s("strict") != b.s("strict"), ok) { edit("strict", if (t.s("strict") == "1") "0" else "1") },
+            item("Sprachassistent erlauben", if (t.s("assist") == "1") "Ja" else "Nein", t.s("assist") != b.s("assist"), ok) { edit("assist", if (t.s("assist") == "1") "0" else "1") },
         ), 10)
         p.put(section("Sperrbildschirm"), 28)
         p.put(group(
@@ -396,7 +397,7 @@ class MainActivity : NfcScreen() {
     }
 
     private fun pickNote() {
-        val l = Apps.list(this)
+        val l = Apps.list(this).filter { it.pkg != Web.OTHER }
         pick("«Frage parken» öffnet", listOf("Nichts") + l.map { it.label }, l.indexOfFirst { it.pkg == Engine.target(this).s("note") } + 1) {
             edit("note", if (it == 0) "" else l[it - 1].pkg)
         }

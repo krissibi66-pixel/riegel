@@ -134,6 +134,21 @@ class RulesTest {
         assertEquals(1f, Rules.boltProgress(s, s, true), 0f)
     }
 
+    @Test fun webUndAssistent() {
+        assertEquals("example.org", Rules.host("https://www.Example.org/a?b"))
+        assertEquals("localhost:8000", Rules.host("localhost:8000"))
+        assertEquals(null, Rules.host("Suche oder Adresse")); assertEquals(null, Rules.host(""))
+        assertTrue(Web.isWindow("org.chromium.chrome.browser.webapps.SameTaskWebApkActivity"))
+        assertTrue(Web.isWindow("org.chromium.chrome.browser.webapps.WebappActivity"))
+        for (x in listOf("ChromeTabbedActivity", "customtabs.CustomTabActivity", "webapps.WebappLauncherActivity"))
+            assertFalse(x, Web.isWindow("org.chromium.chrome.browser.$x"))
+        val g = "com.google.android.googlequicksearchbox"
+        assertTrue(Apps.isAssistWindow(g, "com.google.android.apps.search.assistant.surfaces.voice.robin.ui.floaty.activity.FloatyActivity"))
+        assertFalse(Apps.isAssistWindow(g, "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity"))
+        assertFalse(Apps.isAssistWindow(g, "com.google.android.apps.search.googleapp.activity.GoogleAppActivity"))
+        assertTrue(Rules.loosens(Cfg(mapOf("assist" to "0")), "assist", "1") { Cat.OTHER }); assertFalse(Rules.loosens(Cfg(), "assist", "0") { Cat.OTHER })
+    }
+
     @Test fun place() {
         assertEquals(Where.Place.HOME, Where.judge(50f, 20f, 300))
         assertEquals(Where.Place.AWAY, Where.judge(2000f, 50f, 300))
