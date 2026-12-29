@@ -24,6 +24,8 @@ check "Normales Chrome ist gesperrt" chrome
 check "Adresse in Chrome ist gesperrt" adresse
 nach(){ for k in 1 2 3; do adresse || return 1; sleep 2; frei || { adb shell dumpsys usagestats | grep ACTIVITY_RESUMED | tail -8; return 1; }; done; }
 check "Web-App nach der Sperre wieder offen, 3 Mal" nach
+aus(){ for k in 1 2 3; do heim; webapp 1; sleep 7; is SameTaskWebApkActivity || return 1; adb shell am start -a android.intent.action.VIEW -d http://127.0.0.1:8000/draussen.html com.android.chrome >/dev/null; waits BlockedActivity || return 1; sleep 3; is BlockedActivity || return 1; done; }
+check "Aus der Web-App ins normale Chrome ist gesperrt, 3 Mal" aus
 check "Link im gleichen Fenster führt nicht hinaus" link 850
 check "Link in neuem Fenster führt nicht hinaus" link 1280
 check "Seite auf der eigenen Adresse bleibt offen" eigen

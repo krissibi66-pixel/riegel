@@ -75,6 +75,9 @@ class BlockerService : AccessibilityService() {
             c = f.second.ifEmpty { c }
         }
         if (Web.isLauncher(c)) return
+        // Der Browser meldet sein altes Fenster manchmal verspätet, wenn die Web-App schon vorne ist.
+        // Ist es doch ein echter Wechsel, bemerkt ihn watch eine Sekunde später.
+        if (p == owner && Web.isWindow(cls) && !Web.isWindow(c)) Usage.frontWindow(this)?.let { if (it.first == p && Web.isWindow(it.second)) c = it.second }
         if (Web.isShell(p)) lastWeb = p else if (p == Apps.homePkg(this)) lastWeb = null
         // Das kleine Fenster des Assistenten liegt über der App. Was darunter ist, bleibt gemerkt.
         if (Apps.isAssistWindow(p, c) && Engine.active(this).s("assist") == "1") { Seen.add(this, p, c, false); return }
@@ -102,6 +105,8 @@ class BlockerService : AccessibilityService() {
             h.removeCallbacks(this)
             if (!Web.isWindow(cls) || pkg == packageName) return
             val me = this@BlockerService
+            val f = Usage.frontWindow(me)
+            if (f != null && f.first == owner && !Web.isWindow(f.second)) { cls = ""; window(f.first, f.second, android.os.SystemClock.uptimeMillis()); return }
             if (!Engine.state(me).locked || !Rules.isBlocked(Engine.active(me), owner, Apps.autoCat(me, owner))) return
             val root = try { rootInActiveWindow } catch (e: Exception) { null }
             if (root == null || root.packageName?.toString() != owner) { h.postDelayed(this, 1000); return }
