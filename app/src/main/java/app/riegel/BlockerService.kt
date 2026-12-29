@@ -65,6 +65,8 @@ class BlockerService : AccessibilityService() {
     private var backs = 0
 
     internal fun window(p: String, c0: String, time: Long) {
+        // Nur zur Fehlersuche, mit «adb shell setprop log.tag.Riegel DEBUG»
+        if (android.util.Log.isLoggable("Riegel", android.util.Log.DEBUG)) android.util.Log.d("Riegel", "$p/$c0 vorne=${Usage.frontWindow(this)} pkg=$pkg")
         // Benachrichtigungen und Tastatur liegen nur darüber
         if (p == "com.android.systemui" || p == "android" || Apps.isKeyboard(this, p)) return
         var c = c0
@@ -75,9 +77,13 @@ class BlockerService : AccessibilityService() {
             c = f.second.ifEmpty { c }
         }
         if (Web.isLauncher(c)) return
-        // Der Browser meldet sein altes Fenster manchmal verspätet, wenn die Web-App schon vorne ist.
-        // Ist es doch ein echter Wechsel, bemerkt ihn watch eine Sekunde später.
-        if (p == owner && Web.isWindow(cls) && !Web.isWindow(c)) Usage.frontWindow(this)?.let { if (it.first == p && Web.isWindow(it.second)) c = it.second }
+        // Der Browser meldet sein altes Fenster manchmal verspätet, während sich eine Web-App öffnet.
+        // Darum zählt sein normales Fenster erst, wenn es laut Android wirklich vorne ist.
+        h.removeCallbacks(settle)
+        if (c.startsWith("org.chromium.chrome.") && !Web.isWindow(c)) {
+            val f = Usage.frontWindow(this)
+            if (f != null && (f.first != p || Web.isWindow(f.second))) { late = p; looks = 0; h.postDelayed(settle, 400); return }
+        }
         if (Web.isShell(p)) lastWeb = p else if (p == Apps.homePkg(this)) lastWeb = null
         // Das kleine Fenster des Assistenten liegt über der App. Was darunter ist, bleibt gemerkt.
         if (Apps.isAssistWindow(p, c) && Engine.active(this).s("assist") == "1") { Seen.add(this, p, c, false); return }
@@ -97,6 +103,16 @@ class BlockerService : AccessibilityService() {
         Seen.add(this, p, c, Rules.isBlocked(Engine.active(this), pkg, Apps.autoCat(this, pkg)))
         check()
         if (web) h.postDelayed(watch, 1000)
+    }
+
+    private var late = ""
+    private var looks = 0
+    private val settle = object : Runnable {
+        override fun run() {
+            val f = Usage.frontWindow(this@BlockerService)
+            if (f?.first == late && !Web.isWindow(f.second)) window(f.first, f.second, android.os.SystemClock.uptimeMillis())
+            else if (++looks < 6) h.postDelayed(this, 400)
+        }
     }
 
     /** Führt ein Link aus der Web-App hinaus, bleibt der Browser im selben Fenster. Dann geht Riegel einen Schritt zurück. */

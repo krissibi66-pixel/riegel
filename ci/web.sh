@@ -2,6 +2,8 @@
 . ci/chrome.sh
 top(){ adb shell dumpsys activity activities | grep -m1 ResumedActivity; }
 is(){ top | grep -q "$1"; }
+adb shell setprop log.tag.Riegel DEBUG
+spur(){ adb logcat -d -s Riegel:D | tail -14; adb shell dumpsys usagestats | grep ACTIVITY_RESUMED | tail -5 | cut -c1-150; }
 waits(){ for i in $(seq 15); do is "$1" && return 0; sleep 1; done; top; return 1; }
 # Farbe der Seite: blau = Web-App, rot = draussen, grün = eigene Adresse
 farbe(){ adb exec-out screencap | python3 -c "
@@ -22,9 +24,10 @@ check "Freigegebene Web-App bleibt offen" frei
 check "Andere Web-App ist gesperrt" zu
 check "Normales Chrome ist gesperrt" chrome
 check "Adresse in Chrome ist gesperrt" adresse
-nach(){ for k in 1 2 3; do adresse || return 1; sleep 2; frei || { adb shell dumpsys usagestats | grep ACTIVITY_RESUMED | tail -8; return 1; }; done; }
+nach(){ for k in 1 2 3; do adresse || return 1; sleep 2; frei || { spur; return 1; }; done; }
 check "Web-App nach der Sperre wieder offen, 3 Mal" nach
-aus(){ for k in 1 2 3; do heim; webapp 1; sleep 7; is SameTaskWebApkActivity || return 1; adb shell am start -a android.intent.action.VIEW -d http://127.0.0.1:8000/draussen.html com.android.chrome >/dev/null; waits BlockedActivity || return 1; sleep 3; is BlockedActivity || return 1; done; }
+aus(){ aus3 || { spur; return 1; }; }
+aus3(){ for k in 1 2 3; do heim; webapp 1; sleep 7; is SameTaskWebApkActivity || return 1; adb shell am start -a android.intent.action.VIEW -d http://127.0.0.1:8000/draussen.html com.android.chrome >/dev/null; waits BlockedActivity || return 1; sleep 3; is BlockedActivity || return 1; done; }
 check "Aus der Web-App ins normale Chrome ist gesperrt, 3 Mal" aus
 check "Link im gleichen Fenster führt nicht hinaus" link 850
 check "Link in neuem Fenster führt nicht hinaus" link 1280
