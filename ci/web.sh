@@ -20,20 +20,27 @@ adresse(){ heim; adb shell am start -a android.intent.action.VIEW -d http://127.
 verlauf(){ heim; adb shell input keyevent APP_SWITCH; sleep 3; adb shell input tap 540 1100; sleep 6; bild verlauf_$1; is "$1"; }
 link(){ heim; webapp 1; sleep 8; adb shell input tap 700 $1; sleep 2; bild link_$1; sleep 7; bild link_danach_$1; if is BlockedActivity; then echo "gesperrt statt zurück"; return 0; fi; is SameTaskWebApkActivity && ist blau; }
 eigen(){ heim; webapp 1; sleep 8; adb shell input tap 700 1700; sleep 9; bild eigen; is SameTaskWebApkActivity && ist gruen; }
-check "Freigegebene Web-App bleibt offen" frei
-check "Andere Web-App ist gesperrt" zu
-check "Normales Chrome ist gesperrt" chrome
-check "Adresse in Chrome ist gesperrt" adresse
+alle(){
+  check "$1: freigegebene Web-App bleibt offen" frei
+  check "$1: andere Web-App ist gesperrt" zu
+  check "$1: normales Chrome ist gesperrt" chrome
+  check "$1: Adresse in Chrome ist gesperrt" adresse
+  check "$1: Web-App nach der Sperre wieder offen, 3 Mal" nach
+  check "$1: aus der Web-App ins normale Chrome ist gesperrt, 3 Mal" aus
+  check "$1: Link im gleichen Fenster führt nicht hinaus" link 850
+  check "$1: Link in neuem Fenster führt nicht hinaus" link 1280
+  check "$1: Seite auf der eigenen Adresse bleibt offen" eigen
+  heim; webapp 1; sleep 8
+  check "$1: über die App-Übersicht unklar, darum gesperrt" verlauf BlockedActivity
+}
 nach(){ for k in 1 2 3; do adresse || return 1; sleep 2; frei || { spur; return 1; }; done; }
-check "Web-App nach der Sperre wieder offen, 3 Mal" nach
 aus(){ aus3 || { spur; return 1; }; }
 aus3(){ for k in 1 2 3; do heim; webapp 1; sleep 7; is SameTaskWebApkActivity || return 1; adb shell am start -a android.intent.action.VIEW -d http://127.0.0.1:8000/draussen.html com.android.chrome >/dev/null; waits BlockedActivity || return 1; sleep 3; is BlockedActivity || return 1; done; }
-check "Aus der Web-App ins normale Chrome ist gesperrt, 3 Mal" aus
-check "Link im gleichen Fenster führt nicht hinaus" link 850
-check "Link in neuem Fenster führt nicht hinaus" link 1280
-check "Seite auf der eigenen Adresse bleibt offen" eigen
-heim; webapp 1; sleep 8
-check "Über die App-Übersicht: unklar, darum gesperrt" verlauf BlockedActivity
+adb shell appops set app.riegel GET_USAGE_STATS allow; sleep 2
+alle "Mit Nutzungszugriff"
+adb shell appops set app.riegel GET_USAGE_STATS ignore; sleep 2
+alle "Ohne Nutzungszugriff"
+adb shell appops set app.riegel GET_USAGE_STATS allow
 adb uninstall org.chromium.webapk.probe2; webapp 1; sleep 8
 check "Über die App-Übersicht: nur eine Web-App, offen" verlauf SameTaskWebApkActivity
 adb shell run-as app.riegel cat shared_prefs/riegel3.xml | grep -o 'name="windows">.*' | sed 's/&quot;/"/g' | tr ',' '\n' > out/fenster.txt

@@ -40,6 +40,12 @@ object Web {
         Rules.host(m?.getString("org.chromium.webapk.shell_apk.startUrl") ?: "")
     } catch (e: Exception) { null }
 
+    const val NORMAL = "org.chromium.chrome.browser.ChromeTabbedActivity"
+
+    /** Das normale Browserfenster hat ein Adressfeld und die Tab-Übersicht, eine Web-App beides nicht. */
+    fun isNormal(root: AccessibilityNodeInfo, browser: String) = listOf("location_bar", "tab_switcher_button")
+        .any { id -> root.findAccessibilityNodeInfosByViewId("$browser:id/$id").any { it.isVisibleToUser } }
+
     enum class Place { INSIDE, OUTSIDE, UNSURE }
 
     /** Verlässt man die Adresse der Web-App, blendet der Browser oben eine Adressleiste ein. Nur sie wird gelesen. */

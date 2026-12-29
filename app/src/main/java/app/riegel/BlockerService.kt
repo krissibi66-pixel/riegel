@@ -64,7 +64,7 @@ class BlockerService : AccessibilityService() {
     private var outside = 0
     private var backs = 0
 
-    internal fun window(p: String, c0: String, time: Long) {
+    internal fun window(p: String, c0: String, time: Long, sure: Boolean = false) {
         // Nur zur Fehlersuche, mit «adb shell setprop log.tag.Riegel DEBUG»
         if (android.util.Log.isLoggable("Riegel", android.util.Log.DEBUG)) android.util.Log.d("Riegel", "$p/$c0 vorne=${Usage.frontWindow(this)} pkg=$pkg")
         // Benachrichtigungen und Tastatur liegen nur darüber
@@ -80,9 +80,9 @@ class BlockerService : AccessibilityService() {
         // Der Browser meldet sein altes Fenster manchmal verspätet, während sich eine Web-App öffnet.
         // Darum zählt sein normales Fenster erst, wenn es laut Android wirklich vorne ist.
         h.removeCallbacks(settle)
-        if (c.startsWith("org.chromium.chrome.") && !Web.isWindow(c)) {
+        if (!sure && c.startsWith("org.chromium.chrome.") && !Web.isWindow(c)) {
             val f = Usage.frontWindow(this)
-            if (f != null && (f.first != p || Web.isWindow(f.second))) { late = p; looks = 0; h.postDelayed(settle, 400); return }
+            if (if (f != null) f.first != p || Web.isWindow(f.second) else p == owner && Web.isWindow(cls)) { late = p; looks = 0; h.postDelayed(settle, 400); return }
         }
         if (Web.isShell(p)) lastWeb = p else if (p == Apps.homePkg(this)) lastWeb = null
         // Das kleine Fenster des Assistenten liegt über der App. Was darunter ist, bleibt gemerkt.
@@ -110,9 +110,17 @@ class BlockerService : AccessibilityService() {
     private val settle = object : Runnable {
         override fun run() {
             val f = Usage.frontWindow(this@BlockerService)
-            if (f?.first == late && !Web.isWindow(f.second)) window(f.first, f.second, android.os.SystemClock.uptimeMillis())
+            val now = android.os.SystemClock.uptimeMillis()
+            // Ohne Nutzungszugriff entscheidet, ob oben das Adressfeld des Browsers steht
+            if (f == null && normalInFront(late)) window(late, Web.NORMAL, now, true)
+            else if (f?.first == late && !Web.isWindow(f.second)) window(f.first, f.second, now, true)
             else if (++looks < 6) h.postDelayed(this, 400)
         }
+    }
+
+    private fun normalInFront(browser: String): Boolean {
+        val root = try { rootInActiveWindow } catch (e: Exception) { null } ?: return false
+        return root.packageName?.toString() == browser && Web.isNormal(root, browser)
     }
 
     /** Führt ein Link aus der Web-App hinaus, bleibt der Browser im selben Fenster. Dann geht Riegel einen Schritt zurück. */
@@ -122,7 +130,8 @@ class BlockerService : AccessibilityService() {
             if (!Web.isWindow(cls) || pkg == packageName) return
             val me = this@BlockerService
             val f = Usage.frontWindow(me)
-            if (f != null && f.first == owner && !Web.isWindow(f.second)) { cls = ""; window(f.first, f.second, android.os.SystemClock.uptimeMillis()); return }
+            if (f != null && f.first == owner && !Web.isWindow(f.second)) { window(f.first, f.second, android.os.SystemClock.uptimeMillis(), true); return }
+            if (f == null && normalInFront(owner)) { window(owner, Web.NORMAL, android.os.SystemClock.uptimeMillis(), true); return }
             if (!Engine.state(me).locked || !Rules.isBlocked(Engine.active(me), owner, Apps.autoCat(me, owner))) return
             val root = try { rootInActiveWindow } catch (e: Exception) { null }
             if (root == null || root.packageName?.toString() != owner) { h.postDelayed(this, 1000); return }
