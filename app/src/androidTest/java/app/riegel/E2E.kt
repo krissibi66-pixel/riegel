@@ -420,10 +420,10 @@ class E2E {
         // Ganze App: gesperrt
         sh("am start -f 0x10000000 -n $pr/$robin.main.MainActivity"); covered("Ganze App gesperrt"); SystemClock.sleep(2500); shot("51_assistent_app")
         // Link aus der Antwort: gesperrt
-        sh(floaty); SystemClock.sleep(3000)
+        home(); SystemClock.sleep(1500); sh(floaty); SystemClock.sleep(3500); assertTrue("Vor dem Link: ${top()}", "FloatyActivity" in top())
         sh("am start -a android.intent.action.VIEW -d https://www.youtube.com/ -f 0x10000000 -p $target"); covered("Link gesperrt"); SystemClock.sleep(2500)
         if (c.packageManager.getLaunchIntentForPackage("com.android.chrome") != null) {
-            sh(floaty); SystemClock.sleep(3000)
+            home(); SystemClock.sleep(1500); sh(floaty); SystemClock.sleep(3500); assertTrue("Vor dem Link: ${top()}", "FloatyActivity" in top())
             sh("am start -a android.intent.action.VIEW -d http://localhost:9/ -f 0x10000000 -p com.android.chrome"); covered("Link in Chrome gesperrt"); SystemClock.sleep(2500)
         }
         // Timer stellen, wie es der Assistent tut

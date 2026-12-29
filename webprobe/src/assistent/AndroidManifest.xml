@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <activity android:name="com.google.android.apps.search.assistant.surfaces.voice.robin.ui.floaty.activity.FloatyActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name="com.google.android.apps.search.assistant.surfaces.voice.robin.ui.floaty.activity.FloatyActivity" android:exported="true" android:taskAffinity="app.probe.assistent.floaty" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name="com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity" android:exported="true" android:theme="@android:style/Theme.Light.NoTitleBar" />
     </application>
 </manifest>

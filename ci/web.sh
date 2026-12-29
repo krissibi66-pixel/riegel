@@ -22,7 +22,8 @@ check "Freigegebene Web-App bleibt offen" frei
 check "Andere Web-App ist gesperrt" zu
 check "Normales Chrome ist gesperrt" chrome
 check "Adresse in Chrome ist gesperrt" adresse
-check "Web-App nach der Sperre wieder offen" frei
+nach(){ for k in 1 2 3; do adresse || return 1; sleep 2; frei || { adb shell dumpsys usagestats | grep ACTIVITY_RESUMED | tail -8; return 1; }; done; }
+check "Web-App nach der Sperre wieder offen, 3 Mal" nach
 check "Link im gleichen Fenster führt nicht hinaus" link 850
 check "Link in neuem Fenster führt nicht hinaus" link 1280
 check "Seite auf der eigenen Adresse bleibt offen" eigen
