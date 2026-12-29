@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.android.chrome" /></queries>
+    <application android:label="@string/short_name" android:icon="@android:drawable/sym_def_app_icon">
+        <activity android:name="org.chromium.webapk.probe.Opaque" android:exported="true" android:theme="@android:style/Theme.Light.NoTitleBar">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+        <meta-data android:name="org.chromium.webapk.shell_apk.shellApkVersion" android:value="155" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.runtimeHost" android:value="com.android.chrome" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.startUrl" android:value="${start}" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.scope" android:value="${start}" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.displayMode" android:value="standalone" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.orientation" android:value="any" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.themeColor" android:value="4278190335L" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.backgroundColor" android:value="4294967295L" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.webManifestUrl" android:value="${start}manifest.json" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.iconUrlsAndIconMurmur2Hashes" android:value="" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.iconId" android:resource="@android:drawable/sym_def_app_icon" />
+        <meta-data android:name="org.chromium.webapk.shell_apk.splashId" android:resource="@android:drawable/sym_def_app_icon" />
+    </application>
+</manifest>

@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Riegel"
 include(":app")
+include(":webprobe")
